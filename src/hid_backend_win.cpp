@@ -102,7 +102,9 @@ ds5_result start_input_read(ds5_device* device) {
   device->input_read_size = 0;
 
   DWORD read = 0;
-  BOOL ok = ReadFile(device->handle, device->input_buffer, sizeof(device->input_buffer), &read, &device->input_overlapped);
+  // Windows can return two queued USB frames in a 128-byte read when polling at game frame rates.
+  const DWORD capacity = device->info.transport == DS5_TRANSPORT_USB ? kUsbReportSize : DS5_RAW_REPORT_MAX;
+  BOOL ok = ReadFile(device->handle, device->input_buffer, capacity, &read, &device->input_overlapped);
   if (ok) {
     device->input_read_size = read;
     return DS5_OK;

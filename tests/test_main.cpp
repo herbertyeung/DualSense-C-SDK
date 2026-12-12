@@ -243,6 +243,29 @@ static void test_usb_battery_status() {
   }
 }
 
+static void test_usb_poll_reads_one_queued_report_at_a_time() {
+  std::unique_ptr<ds5_device, decltype(&ds5_close)> device(new ds5_device(), ds5_close);
+  device->info.transport = DS5_TRANSPORT_USB;
+  device->input_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  assert(device->input_event != nullptr);
+  HANDLE writer = nullptr;
+  assert(CreatePipe(&device->handle, &writer, nullptr, 0));
+  std::unique_ptr<void, decltype(&CloseHandle)> sender(writer, CloseHandle);
+  uint8_t queued[128]{};
+  queued[0] = queued[64] = 1;
+  queued[7] = 41;
+  queued[71] = 42;
+  DWORD written = 0;
+  assert(WriteFile(sender.get(), queued, sizeof(queued), &written, nullptr) && written == sizeof(queued));
+  sender.reset();
+  ds5_state state{};
+  ds5_state_init(&state);
+  assert(ds5_try_poll_state(device.get(), &state) == DS5_OK);
+  assert(state.raw_report_size == 64 && state.raw_report[7] == 41);
+  assert(ds5_try_poll_state(device.get(), &state) == DS5_OK);
+  assert(state.raw_report_size == 64 && state.raw_report[7] == 42);
+}
+
 static void test_bluetooth_short_input_report_parser() {
   unsigned char report[10]{};
   report[0] = 0x01;
@@ -972,6 +995,7 @@ int main() {
     run_test("capabilities_for_bluetooth_are_reduced", test_capabilities_for_bluetooth_are_reduced);
     run_test("usb_input_report_parser", test_usb_input_report_parser);
     run_test("usb_battery_status", test_usb_battery_status);
+    run_test("usb_poll_reads_one_queued_report_at_a_time", test_usb_poll_reads_one_queued_report_at_a_time);
     run_test("bluetooth_short_input_report_parser", test_bluetooth_short_input_report_parser);
     run_test("bluetooth_extended_input_report_parser", test_bluetooth_extended_input_report_parser);
     run_test("invalid_input_frames_preserve_state", test_invalid_input_frames_preserve_state);

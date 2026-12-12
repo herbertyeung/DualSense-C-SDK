@@ -7,7 +7,6 @@ namespace {
 
 constexpr uint8_t kStandardInputReportId = 0x01u;
 constexpr uint8_t kBluetoothExtendedInputReportId = 0x31u;
-constexpr size_t kUsbReportSize = 64u;
 constexpr size_t kBluetoothShortReportSize = 10u;
 constexpr size_t kBluetoothReportSize = 78u;
 static_assert(kUsbReportSize <= DS5_RAW_REPORT_MAX && kBluetoothReportSize <= DS5_RAW_REPORT_MAX);
