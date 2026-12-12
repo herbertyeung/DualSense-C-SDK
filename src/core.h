@@ -41,6 +41,17 @@ struct ds5_motion {
   std::array<float, 3> gravity{};
 };
 
+struct ds5_touch_tracker {
+  bool initialized = false;
+  bool tracking = false;
+  bool suppressed = false;
+  bool moved = false;
+  uint32_t ticks = 0;
+  uint32_t start = 0;
+  ds5_touch_point first{};
+  ds5_touch_point last{};
+};
+
 struct ds5_device {
   ds5_context* context = nullptr;
   HANDLE handle = INVALID_HANDLE_VALUE;
@@ -53,6 +64,7 @@ struct ds5_device {
   std::mutex calibration_mutex;
   std::mutex motion_mutex;
   ds5_motion motion;
+  ds5_touch_tracker gestures;
   std::array<float, 3> gyro_scale{};
   // Capability queries must not wait for a blocking input read.
   std::atomic<uint8_t> last_input_report_id{0};

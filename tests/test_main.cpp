@@ -545,6 +545,63 @@ static ds5_state usb_snapshot(uint32_t ticks) {
   return state;
 }
 
+static ds5_state parse_usb_contacts(uint32_t ticks, ds5_touch_point first, ds5_touch_point second) {
+  uint8_t report[64]{1};
+  std::memcpy(report + 28, &ticks, sizeof(ticks));
+  const auto encode = [](uint8_t* slot, ds5_touch_point point) {
+    slot[0] = point.active ? point.id : 0x80;
+    slot[1] = static_cast<uint8_t>(point.x);
+    slot[2] = static_cast<uint8_t>((point.x >> 8) | (point.y << 4));
+    slot[3] = static_cast<uint8_t>(point.y >> 4);
+  };
+  encode(report + 33, first);
+  encode(report + 37, second);
+  ds5_state state{};
+  assert(ds5_internal_parse_input_report(report, sizeof(report), DS5_TRANSPORT_USB, &state) == DS5_OK);
+  return state;
+}
+
+static void test_usb_gestures() {
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  uint32_t ticks = UINT32_MAX - 160000;
+  const ds5_touch_point start{1, 7, 800, 500};
+  auto feed = [&](ds5_touch_point first, ds5_touch_point second = {}, uint32_t ms = 50) {
+    ticks += ms * 3000;
+    auto state = parse_usb_contacts(ticks, first, second);
+    ds5_gesture event{};
+    assert(ds5_get_gesture(&device, &state, &event) == DS5_OK);
+    return event;
+  };
+  assert(feed(start) == DS5_GESTURE_NONE && feed({}) == DS5_GESTURE_TAP);
+  assert(feed({}, {}, 0) == DS5_GESTURE_NONE);
+  for (int i = 0; i < 10; ++i) assert(feed(start) == DS5_GESTURE_NONE);
+  assert(feed(start) == DS5_GESTURE_HOLD);
+  assert(feed(start) == DS5_GESTURE_NONE && feed({}) == DS5_GESTURE_NONE);
+  auto swipe = [&](uint16_t x, uint16_t y) {
+    assert(feed(start) == DS5_GESTURE_NONE);
+    assert(feed({}, {1, 7, x, y}) == DS5_GESTURE_NONE);
+    return feed({});
+  };
+  assert(swipe(560, 500) == DS5_GESTURE_SWIPE_LEFT);
+  assert(swipe(1040, 500) == DS5_GESTURE_SWIPE_RIGHT);
+  assert(swipe(800, 260) == DS5_GESTURE_SWIPE_UP);
+  assert(swipe(800, 740) == DS5_GESTURE_SWIPE_DOWN);
+  assert(swipe(1039, 500) == DS5_GESTURE_NONE);
+  assert(swipe(864, 500) == DS5_GESTURE_TAP);
+  assert(feed(start) == DS5_GESTURE_NONE);
+  assert(feed(start, {1, 8, 900, 600}) == DS5_GESTURE_NONE);
+  assert(feed(start) == DS5_GESTURE_NONE && feed({}) == DS5_GESTURE_NONE);
+  assert(feed(start) == DS5_GESTURE_NONE && feed({1, 8, 400, 500}) == DS5_GESTURE_NONE);
+  assert(feed({}) == DS5_GESTURE_NONE);
+  assert(feed(start) == DS5_GESTURE_NONE && feed({}, {}, 101) == DS5_GESTURE_NONE);
+  auto state = usb_snapshot(0);
+  ds5_gesture event{};
+  assert(ds5_get_gesture(&device, &state, nullptr) == DS5_E_INVALID_ARGUMENT);
+  state.transport = DS5_TRANSPORT_BLUETOOTH;
+  assert(ds5_get_gesture(&device, &state, &event) == DS5_E_UNSUPPORTED_TRANSPORT);
+}
+
 static void test_usb_orientation() {
   ds5_device device{};
   device.info.transport = DS5_TRANSPORT_USB;
@@ -1224,6 +1281,7 @@ int main() {
     run_test("usb_independent_trigger_writes", test_usb_independent_trigger_writes);
     run_test("usb_trigger_validation", test_usb_trigger_validation);
     run_test("touchpad_parser_decodes_two_fingers", test_touchpad_parser_decodes_two_fingers);
+    run_test("usb_gestures", test_usb_gestures);
     run_test("usb_orientation", test_usb_orientation);
     run_test("usb_tilt_correction", test_usb_tilt_correction);
     run_test("usb_gyro_calibration", test_usb_gyro_calibration);

@@ -313,6 +313,18 @@ DS5_API ds5_result ds5_get_gyro_dps(ds5_device* device, const ds5_state* state, 
 DS5_API ds5_result ds5_get_orientation(ds5_device* device, const ds5_state* state,
                                        float* w, float* x, float* y, float* z);
 DS5_API void ds5_reset_orientation(ds5_device* device);
+typedef enum ds5_gesture {
+  DS5_GESTURE_NONE = 0,
+  DS5_GESTURE_TAP = 1,
+  DS5_GESTURE_HOLD = 2,
+  DS5_GESTURE_SWIPE_LEFT = 3,
+  DS5_GESTURE_SWIPE_RIGHT = 4,
+  DS5_GESTURE_SWIPE_UP = 5,
+  DS5_GESTURE_SWIPE_DOWN = 6
+} ds5_gesture;
+/* Feed each USB snapshot, including releases. Single-finger events fire once.
+   A second finger cancels detection until both fingers lift. */
+DS5_API ds5_result ds5_get_gesture(ds5_device* device, const ds5_state* state, ds5_gesture* gesture);
 /* Returns 1 for an active contact, with normalized coordinates from the top left. Otherwise returns 0. */
 DS5_API int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y);
 

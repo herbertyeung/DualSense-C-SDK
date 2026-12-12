@@ -235,6 +235,12 @@ class Controller {
 
   void resetOrientation() const { ds5_reset_orientation(device_); }
 
+  ds5_gesture gesture(const ds5_state& state) const {
+    ds5_gesture event = DS5_GESTURE_NONE;
+    throwIfFailed(ds5_get_gesture(device_, &state, &event));
+    return event;
+  }
+
   struct Contact {
     bool active;
     uint8_t id;

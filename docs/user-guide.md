@@ -97,6 +97,8 @@ The SDK validates `version == DS5_STRUCT_VERSION` for public input structs. This
 
 ### USB triggers, motion, touch and speaker
 
+Pass every report, including releases, to `controller.gesture(state)` or `ds5_get_gesture` once per controller. A tap lasts at most 250 ms. A hold fires once at 500 ms. Both allow 64 touch units of movement. A swipe must travel at least 240 units along its dominant axis within 600 ms. Taps and swipes fire on release. A second finger, contact ID change or gap over 100 ms cancels the current gesture. Use `touchpad(state)` for both contacts.
+
 With an open USB `controller`, use `controller.leftTrigger().resistance(0.3f)` or `controller.rightTrigger().vibration(0.25f, 24)`. Call `controller.triggers().off()` to release both. Positions and forces in these C++ helpers range from 0 to 1. `section` and `breakpoint` take start, end and force. `curve` takes ten force values in travel order. The C equivalents use 0–255 with `ds5_set_trigger_effect` and `ds5_set_trigger_curve`.
 
 Pass the same USB snapshot to `controller.gyroDps(state)` and `controller.touchpad(state)`. The first gyro call reads factory calibration. Each active contact has an ID and normalized coordinates from the top left. C callers use `ds5_get_gyro_dps` and `ds5_touch_coordinates`.
@@ -366,6 +368,8 @@ SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样�
 打开 USB 手柄后，调用 `controller.leftTrigger().resistance(0.3f)` 设置左侧阻力，或用 `controller.rightTrigger().vibration(0.25f, 24)` 设置右侧振动。用 `controller.triggers().off()` 解除两侧效果。C++ 快捷方法的位置和力度范围为 0–1。`section` 和 `breakpoint` 依次接收起点、终点、力度，`curve` 按行程顺序接收十个力度值。C 接口 `ds5_set_trigger_effect` 和 `ds5_set_trigger_curve` 使用 0–255。
 
 同一帧可以同时传给 `controller.gyroDps(state)` 和 `controller.touchpad(state)`。首次读取角速度时会查询出厂校准数据，单位为度/秒。触点以左上角为原点，坐标范围为 0–1，使用前检查 `active`。对应的 C 接口为 `ds5_get_gyro_dps` 和 `ds5_touch_coordinates`。
+
+每只手柄每帧调用一次 `controller.gesture(state)` 或 `ds5_get_gesture`，包括抬手帧。轻点最长 250 毫秒，长按满 500 毫秒触发一次，两者允许移动 64 个原始坐标单位。四向滑动需在 600 毫秒内沿主方向移动至少 240 个单位。轻点和滑动在抬手时触发。出现第二根手指、触点 ID 改变或帧间隔超过 100 毫秒会取消当前手势。双指坐标仍可通过 `touchpad(state)` 读取。
 
 按顺序将每帧 USB 输入传给 `controller.orientation(state)`，返回相对首帧的单位四元数 `{w, x, y, z}`。首帧尽量保持静止。SDK 根据校准后的角速度和重力估算姿态，忽略重复时间戳，帧间隔超过 100 毫秒时跳过该段积分。绕重力方向旋转可能漂移，调用 `controller.resetOrientation()` 后用下一帧重新定零。对应 C 接口为 `ds5_get_orientation` 和 `ds5_reset_orientation`。
 

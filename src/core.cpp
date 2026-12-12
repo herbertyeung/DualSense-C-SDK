@@ -178,6 +178,67 @@ void ds5_reset_orientation(ds5_device* device) {
   device->motion = {};
 }
 
+namespace {
+ds5_gesture release_gesture(const ds5_touch_tracker& touch, uint32_t elapsed) {
+  if (!touch.moved && elapsed <= 250 * ticks_per_ms) return DS5_GESTURE_TAP;
+  if (elapsed > 600 * ticks_per_ms) return DS5_GESTURE_NONE;
+  const int dx = touch.last.x - touch.first.x;
+  const int dy = touch.last.y - touch.first.y;
+  if (std::max(std::abs(dx), std::abs(dy)) < 240) return DS5_GESTURE_NONE;
+  if (std::abs(dx) > std::abs(dy)) return dx < 0 ? DS5_GESTURE_SWIPE_LEFT : DS5_GESTURE_SWIPE_RIGHT;
+  return dy < 0 ? DS5_GESTURE_SWIPE_UP : DS5_GESTURE_SWIPE_DOWN;
+}
+
+ds5_gesture track_gesture(ds5_touch_tracker& touch, const ds5_touch_point* points, uint32_t ticks) {
+  if (touch.initialized && ticks == touch.ticks) return DS5_GESTURE_NONE;
+  const bool gap = touch.tracking && ticks - touch.ticks > 100 * ticks_per_ms;
+  touch.initialized = true;
+  touch.ticks = ticks;
+  const auto& finger = points[0].active ? points[0] : points[1];
+  const uint32_t elapsed = ticks - touch.start;
+  if (gap || (points[0].active && points[1].active) ||
+      (touch.tracking && finger.active && finger.id != touch.first.id)) {
+    touch.suppressed = true;
+  }
+  if (!finger.active) {
+    const auto event = touch.tracking && !touch.suppressed ? release_gesture(touch, elapsed) : DS5_GESTURE_NONE;
+    touch.tracking = touch.suppressed = false;
+    return event;
+  }
+  if (touch.suppressed) return DS5_GESTURE_NONE;
+  touch.last = finger;
+  if (!touch.tracking) {
+    touch.first = finger;
+    touch.start = ticks;
+    touch.tracking = true;
+    touch.moved = false;
+    return DS5_GESTURE_NONE;
+  }
+  const int dx = finger.x - touch.first.x;
+  const int dy = finger.y - touch.first.y;
+  if (std::hypot(dx, dy) > 64) touch.moved = true;
+  if (!touch.moved && elapsed >= 500 * ticks_per_ms) {
+    touch.suppressed = true;
+    return DS5_GESTURE_HOLD;
+  }
+  return DS5_GESTURE_NONE;
+}
+}  // namespace
+
+ds5_result ds5_get_gesture(ds5_device* device, const ds5_state* state, ds5_gesture* gesture) {
+  if (!gesture) {
+    ds5_set_last_error_message("Gesture detection requires an output");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  *gesture = DS5_GESTURE_NONE;
+  uint32_t ticks = 0;
+  const auto valid = usb_timestamp(device, state, ticks);
+  if (valid != DS5_OK) return valid;
+  std::lock_guard<std::mutex> lock(device->motion_mutex);
+  *gesture = track_gesture(device->gestures, state->touch, ticks);
+  return DS5_OK;
+}
+
 int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y) {
   if (!point || !x || !y || !point->active) return 0;
   *x = std::min(point->x / 1919.0f, 1.0f);
