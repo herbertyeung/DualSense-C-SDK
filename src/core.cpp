@@ -4,7 +4,9 @@
 #include <combaseapi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -68,6 +70,112 @@ void ds5_state_init(ds5_state* state) {
   state->size = sizeof(*state);
   state->version = DS5_STRUCT_VERSION;
   state->dpad = DS5_DPAD_NONE;
+}
+
+namespace {
+using Vector3 = std::array<float, 3>;
+using Quaternion = std::array<float, 4>;
+constexpr uint32_t ticks_per_ms = 3000;
+
+ds5_result usb_timestamp(ds5_device* device, const ds5_state* state, uint32_t& ticks) {
+  if (!device || !state || !ds5_validate_struct(state->size, state->version, sizeof(ds5_state))) {
+    ds5_set_last_error_message("Expected a device and initialized input snapshot");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (device->info.transport != DS5_TRANSPORT_USB || state->transport != DS5_TRANSPORT_USB) {
+    ds5_set_last_error_message("Expected a USB controller and USB input");
+    return DS5_E_UNSUPPORTED_TRANSPORT;
+  }
+  if (state->raw_report_size != 64 || state->raw_report[0] != 1) {
+    ds5_set_last_error_message("Missing USB input report for sensor timing");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  std::memcpy(&ticks, state->raw_report + 28, sizeof(ticks));
+  return DS5_OK;
+}
+
+Vector3 cross(const Vector3& left, const Vector3& right) {
+  return {left[1]*right[2] - left[2]*right[1], left[2]*right[0] - left[0]*right[2],
+          left[0]*right[1] - left[1]*right[0]};
+}
+
+Vector3 rotate(const Quaternion& rotation, Vector3 vector, bool inverse) {
+  const Vector3 axis{rotation[1], rotation[2], rotation[3]};
+  const auto first = cross(axis, vector);
+  const auto second = cross(axis, first);
+  const float scalar = inverse ? -rotation[0] : rotation[0];
+  for (int i = 0; i < 3; ++i) vector[i] += 2 * (scalar * first[i] + second[i]);
+  return vector;
+}
+
+Vector3 tilt_error(ds5_motion& motion, const ds5_state& state) {
+  Vector3 measured{float(state.accel_x), float(state.accel_y), float(state.accel_z)};
+  const float length = std::hypot(measured[0], measured[1], measured[2]);
+  // Ignore strong linear acceleration. The nominal stationary reading is 8192 counts.
+  if (length < 0.9f * 8192 || length > 1.1f * 8192) return {};
+  for (float& component : measured) component /= length;
+  if (motion.gravity == Vector3{}) {
+    motion.gravity = rotate(motion.rotation, measured, false);
+    return {};
+  }
+  return cross(measured, rotate(motion.rotation, motion.gravity, true));
+}
+
+void integrate(Quaternion& rotation, const Vector3& rate, float seconds) {
+  const float speed = std::hypot(rate[0], rate[1], rate[2]);
+  if (!speed) return;
+  const float half_angle = speed * seconds * 0.5f;
+  const float scalar = std::cos(half_angle);
+  const float scale = std::sin(half_angle) / speed;
+  const auto [w, x, y, z] = rotation;
+  const auto [rx, ry, rz] = rate;
+  rotation = {w * scalar - scale * (x*rx + y*ry + z*rz),
+              x * scalar + scale * (w*rx + y*rz - z*ry),
+              y * scalar + scale * (w*ry + z*rx - x*rz),
+              z * scalar + scale * (w*rz + x*ry - y*rx)};
+  float norm = 0;
+  for (float component : rotation) norm += component * component;
+  const float inverse = 1.0f / std::sqrt(norm);
+  for (float& component : rotation) component *= inverse;
+}
+}  // namespace
+
+ds5_result ds5_get_orientation(ds5_device* device, const ds5_state* state,
+                               float* w, float* x, float* y, float* z) {
+  if (!w || !x || !y || !z) {
+    ds5_set_last_error_message("Orientation requires four quaternion outputs");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  uint32_t ticks = 0;
+  const auto valid = usb_timestamp(device, state, ticks);
+  if (valid != DS5_OK) return valid;
+  Vector3 rate{};
+  const auto result = ds5_get_gyro_dps(device, state, &rate[0], &rate[1], &rate[2]);
+  if (result != DS5_OK) return result;
+  std::lock_guard<std::mutex> lock(device->motion_mutex);
+  auto& motion = device->motion;
+  const uint32_t elapsed = ticks - motion.ticks;
+  if (!motion.initialized || elapsed) {
+    const auto error = tilt_error(motion, *state);
+    if (motion.initialized && elapsed <= 100 * ticks_per_ms) {
+      constexpr float radians_per_degree = 0.01745329252f;
+      for (int i = 0; i < 3; ++i) rate[i] = rate[i] * radians_per_degree + 2.0f * error[i];
+      integrate(motion.rotation, rate, float(elapsed) / (1000 * ticks_per_ms));
+    }
+    motion.initialized = true;
+    motion.ticks = ticks;
+  }
+  *w = motion.rotation[0];
+  *x = motion.rotation[1];
+  *y = motion.rotation[2];
+  *z = motion.rotation[3];
+  return DS5_OK;
+}
+
+void ds5_reset_orientation(ds5_device* device) {
+  if (!device) return;
+  std::lock_guard<std::mutex> lock(device->motion_mutex);
+  device->motion = {};
 }
 
 int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y) {

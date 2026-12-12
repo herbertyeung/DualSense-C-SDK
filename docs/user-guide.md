@@ -101,6 +101,8 @@ With an open USB `controller`, use `controller.leftTrigger().resistance(0.3f)` o
 
 Pass the same USB snapshot to `controller.gyroDps(state)` and `controller.touchpad(state)`. The first gyro call reads factory calibration. Each active contact has an ID and normalized coordinates from the top left. C callers use `ds5_get_gyro_dps` and `ds5_touch_coordinates`.
 
+Call `controller.orientation(state)` for each USB report in order. It returns a unit quaternion `{w, x, y, z}` relative to the first sample. Hold still for the first reading. The SDK combines calibrated angular rates and gravity, ignores duplicate timestamps and skips integration across gaps over 100 ms. Rotation about gravity can drift. Call `controller.resetOrientation()` to use the next sample as zero. C callers use `ds5_get_orientation` and `ds5_reset_orientation`.
+
 `controller.playSpeakerAsync(samples, count)` copies mono 48 kHz signed 16-bit PCM and returns after starting a worker. Count samples, not bytes. Check `speakerPlaying()` for completion or playback errors. Call `stopSpeaker()` before replacing an active clip. Closing the controller joins the worker. C equivalents are `ds5_play_speaker_pcm_async`, `ds5_speaker_status` and `ds5_stop_speaker`.
 
 `controller.playSpeaker(samples, count)` and `ds5_play_speaker_pcm` block until playback finishes. Both modes select the matching USB speaker, route audio away from the headphone jack and set the controller's speaker level. Windows volume and mute remain unchanged.
@@ -364,6 +366,8 @@ SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样�
 打开 USB 手柄后，调用 `controller.leftTrigger().resistance(0.3f)` 设置左侧阻力，或用 `controller.rightTrigger().vibration(0.25f, 24)` 设置右侧振动。用 `controller.triggers().off()` 解除两侧效果。C++ 快捷方法的位置和力度范围为 0–1。`section` 和 `breakpoint` 依次接收起点、终点、力度，`curve` 按行程顺序接收十个力度值。C 接口 `ds5_set_trigger_effect` 和 `ds5_set_trigger_curve` 使用 0–255。
 
 同一帧可以同时传给 `controller.gyroDps(state)` 和 `controller.touchpad(state)`。首次读取角速度时会查询出厂校准数据，单位为度/秒。触点以左上角为原点，坐标范围为 0–1，使用前检查 `active`。对应的 C 接口为 `ds5_get_gyro_dps` 和 `ds5_touch_coordinates`。
+
+按顺序将每帧 USB 输入传给 `controller.orientation(state)`，返回相对首帧的单位四元数 `{w, x, y, z}`。首帧尽量保持静止。SDK 根据校准后的角速度和重力估算姿态，忽略重复时间戳，帧间隔超过 100 毫秒时跳过该段积分。绕重力方向旋转可能漂移，调用 `controller.resetOrientation()` 后用下一帧重新定零。对应 C 接口为 `ds5_get_orientation` 和 `ds5_reset_orientation`。
 
 `controller.playSpeakerAsync(samples, count)` 复制 48 kHz 单声道有符号 16 位 PCM 并启动后台播放，长度按采样点计。用 `speakerPlaying()` 检查播放状态和错误，更换正在播放的片段前调用 `stopSpeaker()`。关闭手柄会等待后台线程退出。对应 C 接口为 `ds5_play_speaker_pcm_async`、`ds5_speaker_status` 和 `ds5_stop_speaker`。
 

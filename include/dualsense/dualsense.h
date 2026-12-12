@@ -308,6 +308,11 @@ DS5_API ds5_result ds5_poll_state_timeout(ds5_device* device, uint32_t timeout_m
 DS5_API ds5_result ds5_try_poll_state(ds5_device* device, ds5_state* state);
 /* Converts a snapshot from this USB controller to degrees/second. First use reads factory calibration. */
 DS5_API ds5_result ds5_get_gyro_dps(ds5_device* device, const ds5_state* state, float* x, float* y, float* z);
+/* Feed each USB snapshot in order. Returns a unit quaternion relative to the first
+   snapshot after open/reset. Rotation about gravity can drift. */
+DS5_API ds5_result ds5_get_orientation(ds5_device* device, const ds5_state* state,
+                                       float* w, float* x, float* y, float* z);
+DS5_API void ds5_reset_orientation(ds5_device* device);
 /* Returns 1 for an active contact, with normalized coordinates from the top left. Otherwise returns 0. */
 DS5_API int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y);
 

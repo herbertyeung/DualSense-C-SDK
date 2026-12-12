@@ -34,6 +34,13 @@ struct ds5_playback {
   std::string error;
 };
 
+struct ds5_motion {
+  bool initialized = false;
+  uint32_t ticks = 0;
+  std::array<float, 4> rotation{1, 0, 0, 0};
+  std::array<float, 3> gravity{};
+};
+
 struct ds5_device {
   ds5_context* context = nullptr;
   HANDLE handle = INVALID_HANDLE_VALUE;
@@ -44,6 +51,8 @@ struct ds5_device {
   std::mutex mutex;
   std::mutex input_mutex;
   std::mutex calibration_mutex;
+  std::mutex motion_mutex;
+  ds5_motion motion;
   std::array<float, 3> gyro_scale{};
   // Capability queries must not wait for a blocking input read.
   std::atomic<uint8_t> last_input_report_id{0};

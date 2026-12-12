@@ -1,4 +1,5 @@
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <exception>
 #include <iostream>
@@ -532,6 +533,60 @@ static void test_usb_trigger_validation() {
     rejected = std::strstr(error.what(), "[0, 1]") != nullptr;
   }
   assert(rejected);
+}
+
+static ds5_state usb_snapshot(uint32_t ticks) {
+  ds5_state state{};
+  ds5_state_init(&state);
+  state.transport = DS5_TRANSPORT_USB;
+  state.raw_report_size = 64;
+  state.raw_report[0] = 1;
+  std::memcpy(state.raw_report + 28, &ticks, sizeof(ticks));
+  return state;
+}
+
+static void test_usb_orientation() {
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  device.gyro_scale = {1, 1, 1};
+  float w, x, y, z;
+  auto read = [&](const ds5_state& state) {
+    return ds5_get_orientation(&device, &state, &w, &x, &y, &z);
+  };
+  uint32_t ticks = UINT32_MAX - 1000;
+  assert(read(usb_snapshot(ticks)) == DS5_OK && w == 1 && x == 0 && y == 0 && z == 0);
+  for (int i = 0; i < 100; ++i) {
+    ticks += 30000;
+    auto state = usb_snapshot(ticks);
+    state.gyro_z = 90;
+    assert(read(state) == DS5_OK && read(state) == DS5_OK);
+  }
+  assert(std::fabs(w - 0.707107f) < 0.00001f && std::fabs(z - w) < 0.00001f);
+  auto gap = usb_snapshot(ticks + 600000);
+  gap.gyro_y = 1000;
+  assert(read(gap) == DS5_OK && y == 0);
+  ds5_reset_orientation(&device);
+  assert(read(gap) == DS5_OK && w == 1 && z == 0);
+  gap.raw_report_size = 31;
+  assert(read(gap) == DS5_E_INVALID_ARGUMENT);
+  gap.transport = DS5_TRANSPORT_BLUETOOTH;
+  assert(read(gap) == DS5_E_UNSUPPORTED_TRANSPORT);
+  assert(ds5_get_orientation(&device, &gap, nullptr, &x, &y, &z) == DS5_E_INVALID_ARGUMENT);
+}
+
+static void test_usb_tilt_correction() {
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  device.gyro_scale = {1, 1, 1};
+  float w, x, y, z;
+  for (uint32_t i = 0; i <= 202; ++i) {
+    auto state = usb_snapshot(i * 30000);
+    state.accel_y = i == 2 ? 16000 : 8192;
+    state.gyro_x = i == 1 ? 1000 : 0;
+    assert(ds5_get_orientation(&device, &state, &w, &x, &y, &z) == DS5_OK);
+    if (i == 2) assert(std::fabs(x - 0.087156f) < 0.00001f);
+  }
+  assert(std::fabs(x) < 0.002f && std::fabs(w - 1) < 0.00001f);
 }
 
 static void test_usb_gyro_calibration() {
@@ -1169,6 +1224,8 @@ int main() {
     run_test("usb_independent_trigger_writes", test_usb_independent_trigger_writes);
     run_test("usb_trigger_validation", test_usb_trigger_validation);
     run_test("touchpad_parser_decodes_two_fingers", test_touchpad_parser_decodes_two_fingers);
+    run_test("usb_orientation", test_usb_orientation);
+    run_test("usb_tilt_correction", test_usb_tilt_correction);
     run_test("usb_gyro_calibration", test_usb_gyro_calibration);
     run_test("normalized_touch_coordinates", test_normalized_touch_coordinates);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);

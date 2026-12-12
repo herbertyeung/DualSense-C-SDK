@@ -223,6 +223,18 @@ class Controller {
     return rate;
   }
 
+  struct Quaternion {
+    float w, x, y, z;
+  };
+
+  Quaternion orientation(const ds5_state& state) const {
+    Quaternion pose{};
+    throwIfFailed(ds5_get_orientation(device_, &state, &pose.w, &pose.x, &pose.y, &pose.z));
+    return pose;
+  }
+
+  void resetOrientation() const { ds5_reset_orientation(device_); }
+
   struct Contact {
     bool active;
     uint8_t id;
