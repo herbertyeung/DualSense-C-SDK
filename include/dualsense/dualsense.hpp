@@ -7,6 +7,7 @@
 #ifndef DUALSENSE_DUALSENSE_HPP
 #define DUALSENSE_DUALSENSE_HPP
 
+#include <array>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -274,6 +275,39 @@ class Controller {
     ds5_device* device_;
   };
 
+  class Trigger {
+   public:
+    Trigger(ds5_device* device, bool left) : device_(device), left_(left) {}
+    void resistance(float force, float start = 0.0f) const {
+      Triggers(device_).setResistance(left_, unit(start), unit(force));
+    }
+    void section(float start, float end, float force) const {
+      Triggers(device_).setEffect(left_, Triggers::sectionResistance(unit(start), unit(end), unit(force)));
+    }
+    void breakpoint(float start, float end, float force) const {
+      Triggers(device_).setEffect(left_, Triggers::weapon(unit(start), unit(end), unit(force)));
+    }
+    void vibration(float force, uint8_t hz, float start = 0.0f, float end = 1.0f) const {
+      Triggers(device_).setEffect(left_, Triggers::vibration(unit(start), unit(end), unit(force), hz));
+    }
+    void curve(const std::array<float, 10>& forces) const {
+      uint8_t levels[10]{};
+      for (size_t index = 0; index < forces.size(); ++index) levels[index] = unit(forces[index]);
+      throwIfFailed(ds5_set_trigger_curve(device_, left_, levels, 10));
+    }
+    void off() const { Triggers(device_).off(left_); }
+
+   private:
+    static uint8_t unit(float value) {
+      if (!(value >= 0.0f && value <= 1.0f)) throw Error("Trigger values must be in [0, 1]");
+      return static_cast<uint8_t>(value * 255.0f + 0.5f);
+    }
+    ds5_device* device_;
+    bool left_;
+  };
+
+  Trigger leftTrigger() const { return Trigger(device_, true); }
+  Trigger rightTrigger() const { return Trigger(device_, false); }
   Haptics haptics() const { return Haptics(device_); }
   Triggers triggers() const { return Triggers(device_); }
   void setPlayerLeds(uint8_t mask) const {

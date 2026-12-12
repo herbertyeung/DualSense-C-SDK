@@ -318,8 +318,11 @@ DS5_API ds5_result ds5_set_mic_led(ds5_device* device, ds5_mic_led mode);
 DS5_API ds5_result ds5_set_rumble(ds5_device* device, uint8_t left, uint8_t right);
 /* Blocking helper: sets rumble, sleeps for duration_ms, then clears rumble. */
 DS5_API ds5_result ds5_set_haptic_pattern(ds5_device* device, uint8_t left, uint8_t right, uint32_t duration_ms);
-/* Sets one adaptive trigger effect. Pass left_trigger != 0 for L2, 0 for R2. */
+/* L2 if left_trigger != 0, otherwise R2. Travel and force use 0..255.
+   Bounded effects require start < end. Zero force or zero vibration frequency releases resistance. */
 DS5_API ds5_result ds5_set_trigger_effect(ds5_device* device, uint32_t left_trigger, const ds5_trigger_effect* effect);
+/* Ten consecutive travel zones from released to fully pressed. Each force is 0 (off) to 255. */
+DS5_API ds5_result ds5_set_trigger_curve(ds5_device* device, uint32_t left_trigger, const uint8_t* forces, uint32_t count);
 /* Clears rumble, adaptive triggers, and mic LED with one output report. */
 DS5_API ds5_result ds5_reset_feedback(ds5_device* device);
 /* Advanced USB-only escape hatch for callers that need to experiment with HID output reports directly. */

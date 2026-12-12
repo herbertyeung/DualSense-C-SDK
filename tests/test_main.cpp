@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <dualsense/dualsense.h>
+#include <dualsense/dualsense.hpp>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -175,8 +176,8 @@ static void test_reset_feedback_output_encoding_is_clear() {
   assert(report.bytes[3] == 0);
   assert(report.bytes[4] == 0);
   assert(report.bytes[9] == DS5_MIC_LED_OFF);
-  assert(report.bytes[11] == DS5_TRIGGER_EFFECT_OFF);
-  assert(report.bytes[22] == DS5_TRIGGER_EFFECT_OFF);
+  assert(report.bytes[11] == 0x05);
+  assert(report.bytes[22] == 0x05);
 }
 
 static void test_capabilities_for_usb_are_full_featured() {
@@ -457,25 +458,79 @@ static void test_output_report_builder_encodes_all_public_trigger_modes() {
   output.right_trigger.end_position = 22;
   output.right_trigger.force = 140;
   output.left_trigger.mode = DS5_TRIGGER_EFFECT_WEAPON;
-  output.left_trigger.start_position = 3;
-  output.left_trigger.end_position = 7;
+  output.left_trigger.start_position = 80;
+  output.left_trigger.end_position = 180;
   output.left_trigger.force = 220;
 
   ds5_internal_output_report report = ds5_internal_build_usb_output_report(&output);
-  assert(report.bytes[11] == DS5_TRIGGER_EFFECT_SECTION_RESISTANCE);
-  assert(report.bytes[12] == 8);
-  assert(report.bytes[13] == 140);
-  assert(report.bytes[14] == 22);
-  assert(report.bytes[22] == DS5_TRIGGER_EFFECT_WEAPON);
-  assert(report.bytes[23] == 3);
-  assert(report.bytes[24] == 220);
-  assert(report.bytes[25] == 7);
+  const uint8_t section[11]{0x02, 8, 22, 140};
+  const uint8_t breakpoint[11]{0x25, 0x88, 0, 6};
+  assert(std::memcmp(report.bytes + 11, section, sizeof(section)) == 0);
+  assert(std::memcmp(report.bytes + 22, breakpoint, sizeof(breakpoint)) == 0);
 
-  output.right_trigger.mode = DS5_TRIGGER_EFFECT_VIBRATION;
-  output.right_trigger.frequency = 33;
+  ds5_trigger_effect_vibration(&output.right_trigger, 205, 255, 255, 33);
   report = ds5_internal_build_usb_output_report(&output);
-  assert(report.bytes[11] == DS5_TRIGGER_EFFECT_VIBRATION);
-  assert(report.bytes[15] == 33);
+  const uint8_t vibration[11]{0x26, 0, 3, 0, 0, 0, 0x3f, 0, 0, 33, 0};
+  assert(std::memcmp(report.bytes + 11, vibration, sizeof(vibration)) == 0);
+  ds5_trigger_effect_vibration(&output.right_trigger, 0, 255, 255, 0);
+  report = ds5_internal_build_usb_output_report(&output);
+  assert(report.bytes[11] == 0x05);
+}
+
+static void test_usb_independent_trigger_writes() {
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  HANDLE reader = nullptr;
+  assert(CreatePipe(&reader, &device.handle, nullptr, 0));
+  std::unique_ptr<void, decltype(&CloseHandle)> receiver(reader, CloseHandle);
+  std::unique_ptr<void, decltype(&CloseHandle)> sender(device.handle, CloseHandle);
+  uint8_t packet[48]{};
+  const auto receive = [&](uint8_t mask, uint8_t lights = 0) {
+    DWORD size = 0;
+    assert(ReadFile(receiver.get(), packet, sizeof(packet), &size, nullptr) && size == sizeof(packet));
+    assert(packet[0] == 2 && packet[1] == mask && packet[2] == lights);
+  };
+  DualSense::Controller::Trigger left(&device, true);
+  DualSense::Controller::Trigger right(&device, false);
+  left.resistance(0.5f, 0.25f);
+  receive(8);
+  assert(packet[22] == 1 && packet[23] == 64 && packet[24] == 128 && packet[11] == 0);
+  right.section(0.2f, 0.8f, 0.4f);
+  receive(4);
+  assert(packet[11] == 2 && packet[12] == 51 && packet[13] == 204 && packet[14] == 102 && packet[22] == 0);
+  left.curve({1.0f, 0, 0, 0, 0, 0, 0, 0, 0, 0.5f});
+  receive(8);
+  const uint8_t curve[11]{0x21, 1, 2, 7, 0, 0, 0x18};
+  assert(std::memcmp(packet + 22, curve, sizeof(curve)) == 0);
+  right.vibration(0.5f, 24);
+  receive(4);
+  assert(packet[11] == 0x26 && packet[12] == 255 && packet[13] == 3 && packet[20] == 24);
+  left.off();
+  receive(8);
+  assert(packet[22] == 5 && packet[11] == 0);
+  assert(ds5_set_lightbar(&device, 0, 0, 0) == DS5_OK);
+  receive(3, 0x15);
+}
+
+static void test_usb_trigger_validation() {
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  uint8_t curve[10]{};
+  assert(ds5_set_trigger_curve(&device, 1, curve, 9) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_set_trigger_curve(&device, 1, nullptr, 10) == DS5_E_INVALID_ARGUMENT);
+  ds5_trigger_effect effect{};
+  ds5_trigger_effect_section_resistance(&effect, 60, 20, 80);
+  assert(ds5_set_trigger_effect(&device, 1, &effect) == DS5_E_INVALID_ARGUMENT);
+  ds5_trigger_effect_constant_resistance(&effect, 30, 80);
+  assert(ds5_set_trigger_effect(&device, 1, &effect) == DS5_E_IO);
+  assert(device.output.left_trigger.mode == DS5_TRIGGER_EFFECT_OFF);
+  bool rejected = false;
+  try {
+    DualSense::Controller::Trigger(&device, false).resistance(1.1f);
+  } catch (const DualSense::Error& error) {
+    rejected = std::strstr(error.what(), "[0, 1]") != nullptr;
+  }
+  assert(rejected);
 }
 
 static void test_touchpad_parser_decodes_two_fingers() {
@@ -1003,6 +1058,8 @@ int main() {
     run_test("bluetooth_output_reports_are_rejected_before_io", test_bluetooth_output_reports_are_rejected_before_io);
     run_test("output_report_builder_light_rumble_trigger", test_output_report_builder_light_rumble_trigger);
     run_test("output_report_builder_encodes_all_public_trigger_modes", test_output_report_builder_encodes_all_public_trigger_modes);
+    run_test("usb_independent_trigger_writes", test_usb_independent_trigger_writes);
+    run_test("usb_trigger_validation", test_usb_trigger_validation);
     run_test("touchpad_parser_decodes_two_fingers", test_touchpad_parser_decodes_two_fingers);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);
     run_test("ship_controls_map_dualsense_state_and_move_forward", test_ship_controls_map_dualsense_state_and_move_forward);

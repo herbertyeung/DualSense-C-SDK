@@ -317,7 +317,8 @@ ds5_result ds5_try_poll_state(ds5_device* device, ds5_state* state) {
   return ds5_poll_state_timeout(device, 0u, state);
 }
 
-ds5_result ds5_write_current_output(ds5_device* device) {
+static ds5_result ds5_write_current_output(ds5_device* device, ds5_output_update update = ds5_output_update::non_trigger,
+                                           const uint8_t* curve = nullptr) {
   if (!device) {
     ds5_set_last_error_message("Output write received null device");
     return DS5_E_INVALID_ARGUMENT;
@@ -326,7 +327,7 @@ ds5_result ds5_write_current_output(ds5_device* device) {
     ds5_set_last_error_message("Output reports are implemented for USB DualSense transport only");
     return DS5_E_UNSUPPORTED_TRANSPORT;
   }
-  ds5_internal_output_report report = ds5_internal_build_usb_output_report(&device->output);
+  const auto report = ds5_internal_build_usb_output_report(&device->output, update, curve);
   return write_report(device->handle, report.bytes, report.size);
 }
 
@@ -371,14 +372,33 @@ ds5_result ds5_set_haptic_pattern(ds5_device* device, uint8_t left, uint8_t righ
 }
 
 ds5_result ds5_set_trigger_effect(ds5_device* device, uint32_t left_trigger, const ds5_trigger_effect* effect) {
-  if (!device || !effect) return DS5_E_INVALID_ARGUMENT;
-  std::lock_guard<std::mutex> lock(device->mutex);
-  if (left_trigger) {
-    device->output.left_trigger = *effect;
-  } else {
-    device->output.right_trigger = *effect;
+  if (!device || !effect || effect->mode < DS5_TRIGGER_EFFECT_OFF || effect->mode > DS5_TRIGGER_EFFECT_VIBRATION) {
+    ds5_set_last_error_message("Invalid DualSense trigger device or effect");
+    return DS5_E_INVALID_ARGUMENT;
   }
-  return ds5_write_current_output(device);
+  if (effect->mode >= DS5_TRIGGER_EFFECT_SECTION_RESISTANCE && effect->force &&
+      effect->start_position >= effect->end_position) {
+    ds5_set_last_error_message("Trigger start position must be less than end position");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  std::lock_guard<std::mutex> lock(device->mutex);
+  auto& current = left_trigger ? device->output.left_trigger : device->output.right_trigger;
+  const auto previous = current;
+  current = *effect;
+  const auto result = ds5_write_current_output(device, left_trigger ? ds5_output_update::left_trigger
+                                                                  : ds5_output_update::right_trigger);
+  if (result != DS5_OK) current = previous;
+  return result;
+}
+
+ds5_result ds5_set_trigger_curve(ds5_device* device, uint32_t left_trigger, const uint8_t* forces, uint32_t count) {
+  if (!device || !forces || count != 10u) {
+    ds5_set_last_error_message("Trigger curve requires a device and ten force values");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  std::lock_guard<std::mutex> lock(device->mutex);
+  const auto side = left_trigger ? ds5_output_update::left_trigger : ds5_output_update::right_trigger;
+  return ds5_write_current_output(device, side, forces);
 }
 
 ds5_result ds5_reset_feedback(ds5_device* device) {
@@ -392,7 +412,7 @@ ds5_result ds5_reset_feedback(ds5_device* device) {
   device->output.mic_led = DS5_MIC_LED_OFF;
   ds5_trigger_effect_off(&device->output.left_trigger);
   ds5_trigger_effect_off(&device->output.right_trigger);
-  return ds5_write_current_output(device);
+  return ds5_write_current_output(device, ds5_output_update::all);
 }
 
 ds5_result ds5_send_raw_output_report(ds5_device* device, const void* bytes, uint32_t size) {
