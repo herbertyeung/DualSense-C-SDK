@@ -213,6 +213,32 @@ class Controller {
     return true;
   }
 
+  struct Gyroscope {
+    float x, y, z;
+  };
+
+  Gyroscope gyroDps(const ds5_state& state) const {
+    Gyroscope rate{};
+    throwIfFailed(ds5_get_gyro_dps(device_, &state, &rate.x, &rate.y, &rate.z));
+    return rate;
+  }
+
+  struct Contact {
+    bool active;
+    uint8_t id;
+    float x, y;
+  };
+
+  static std::array<Contact, 2> touchpad(const ds5_state& state) {
+    std::array<Contact, 2> contacts{};
+    for (size_t index = 0; index < contacts.size(); ++index) {
+      auto& finger = contacts[index];
+      finger.id = state.touch[index].id;
+      finger.active = ds5_touch_coordinates(&state.touch[index], &finger.x, &finger.y) != 0;
+    }
+    return contacts;
+  }
+
   ds5_capabilities capabilities() const {
     ds5_capabilities capabilities{};
     ds5_capabilities_init(&capabilities);

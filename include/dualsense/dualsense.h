@@ -306,6 +306,10 @@ DS5_API ds5_result ds5_poll_state(ds5_device* device, ds5_state* state);
 DS5_API ds5_result ds5_poll_state_timeout(ds5_device* device, uint32_t timeout_ms, ds5_state* state);
 /* Nonblocking input poll. Returns DS5_E_TIMEOUT when no input report is ready immediately. */
 DS5_API ds5_result ds5_try_poll_state(ds5_device* device, ds5_state* state);
+/* Converts a snapshot from this USB controller to degrees/second. First use reads factory calibration. */
+DS5_API ds5_result ds5_get_gyro_dps(ds5_device* device, const ds5_state* state, float* x, float* y, float* z);
+/* Returns 1 for an active contact, with normalized coordinates from the top left. Otherwise returns 0. */
+DS5_API int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y);
 
 /* Output APIs are implemented for USB transport in v1 and return DS5_E_UNSUPPORTED_TRANSPORT for Bluetooth. */
 /* Sets the RGB lightbar color. */

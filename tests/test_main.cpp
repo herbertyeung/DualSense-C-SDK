@@ -533,6 +533,44 @@ static void test_usb_trigger_validation() {
   assert(rejected);
 }
 
+static void test_usb_gyro_calibration() {
+  uint8_t calibration[41]{0x05, 0, 0, 0, 0, 0, 0, 64, 0, 0xc0, 0xff, 32, 0, 0xe0, 0xff,
+                          16, 0, 0xf0, 0xff, 4, 0, 4, 0};
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  auto& scale = device.gyro_scale;
+  assert(!ds5_internal_gyro_scale(calibration, 40, scale));
+  assert(ds5_internal_gyro_scale(calibration, sizeof(calibration), scale));
+  calibration[15] = calibration[17] = calibration[18] = 0;
+  assert(!ds5_internal_gyro_scale(calibration, sizeof(calibration), scale));
+  ds5_state state{};
+  ds5_state_init(&state);
+  state.transport = DS5_TRANSPORT_USB;
+  state.gyro_x = 32;
+  state.gyro_y = -24;
+  state.gyro_z = 16;
+  float x = 0, y = 0, z = 0;
+  assert(ds5_get_gyro_dps(&device, &state, &x, &y, &z) == DS5_OK);
+  assert(x == 2 && y == -3 && z == 4);
+  assert(ds5_get_gyro_dps(&device, &state, nullptr, &y, &z) == DS5_E_INVALID_ARGUMENT);
+  state.transport = DS5_TRANSPORT_BLUETOOTH;
+  assert(ds5_get_gyro_dps(&device, &state, &x, &y, &z) == DS5_E_UNSUPPORTED_TRANSPORT);
+}
+
+static void test_normalized_touch_coordinates() {
+  ds5_state state{};
+  state.touch[0] = {1, 12, 0, 1079};
+  state.touch[1] = {1, 15, 1919, 0};
+  auto fingers = DualSense::Controller::touchpad(state);
+  assert(fingers[0].active && fingers[0].id == 12 && fingers[0].x == 0 && fingers[0].y == 1);
+  assert(fingers[1].active && fingers[1].id == 15 && fingers[1].x == 1 && fingers[1].y == 0);
+  state.touch[0].active = 0;
+  state.touch[1].y = 4095;
+  fingers = DualSense::Controller::touchpad(state);
+  assert(!fingers[0].active && fingers[0].y == 0);
+  assert(fingers[1].y == 1);
+}
+
 static void test_touchpad_parser_decodes_two_fingers() {
   unsigned char report[64]{};
   report[0] = 0x01;
@@ -1061,6 +1099,8 @@ int main() {
     run_test("usb_independent_trigger_writes", test_usb_independent_trigger_writes);
     run_test("usb_trigger_validation", test_usb_trigger_validation);
     run_test("touchpad_parser_decodes_two_fingers", test_touchpad_parser_decodes_two_fingers);
+    run_test("usb_gyro_calibration", test_usb_gyro_calibration);
+    run_test("normalized_touch_coordinates", test_normalized_touch_coordinates);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);
     run_test("ship_controls_map_dualsense_state_and_move_forward", test_ship_controls_map_dualsense_state_and_move_forward);
     run_test("left_stick_right_strafes_ship_without_yawing", test_left_stick_right_strafes_ship_without_yawing);

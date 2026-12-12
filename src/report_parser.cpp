@@ -1,6 +1,7 @@
 #include "report_parser.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace {
@@ -134,6 +135,24 @@ void parse_extended(const uint8_t* payload, ds5_state* state) {
 }
 
 }  // namespace
+
+bool ds5_internal_gyro_scale(const uint8_t* report, size_t size, std::array<float, 3>& scale) {
+  if (!report || size < kCalibrationReportSize || report[0] != 0x05) return false;
+  const int speed = read_i16_le(report + 19) + read_i16_le(report + 21);
+  if (speed <= 0) return false;
+  std::array<float, 3> computed{};
+  for (size_t axis = 0; axis < computed.size(); ++axis) {
+    const int bias = read_i16_le(report + 1 + axis * 2);
+    const int positive = read_i16_le(report + 7 + axis * 4);
+    const int negative = read_i16_le(report + 9 + axis * 4);
+    // As in hid-playstation, the factory bias belongs to the calibration span.
+    const int span = std::abs(positive - bias) + std::abs(negative - bias);
+    if (span == 0) return false;
+    computed[axis] = static_cast<float>(speed) / static_cast<float>(span);
+  }
+  scale = computed;
+  return true;
+}
 
 ds5_capabilities ds5_internal_capabilities_for_transport(ds5_transport transport, uint8_t input_report_id) {
   ds5_capabilities caps{};

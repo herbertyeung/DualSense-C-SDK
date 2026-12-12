@@ -70,6 +70,13 @@ void ds5_state_init(ds5_state* state) {
   state->dpad = DS5_DPAD_NONE;
 }
 
+int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y) {
+  if (!point || !x || !y || !point->active) return 0;
+  *x = std::min(point->x / 1919.0f, 1.0f);
+  *y = std::min(point->y / 1079.0f, 1.0f);
+  return 1;
+}
+
 void ds5_audio_endpoint_init(ds5_audio_endpoint* endpoint) {
   if (!endpoint) return;
   *endpoint = {};

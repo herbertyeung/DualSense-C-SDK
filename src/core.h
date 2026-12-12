@@ -9,6 +9,7 @@
 
 #include <Windows.h>
 
+#include <array>
 #include <atomic>
 #include <mutex>
 #include <string>
@@ -30,6 +31,8 @@ struct ds5_device {
   ds5_output_state output{};
   std::mutex mutex;
   std::mutex input_mutex;
+  std::mutex calibration_mutex;
+  std::array<float, 3> gyro_scale{};
   // Capability queries must not wait for a blocking input read.
   std::atomic<uint8_t> last_input_report_id{0};
   HANDLE input_event = nullptr;

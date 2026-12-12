@@ -23,6 +23,20 @@ bool is_supported_pid(uint16_t pid) {
   return pid == kDualSensePid || pid == kDualSenseEdgePid;
 }
 
+bool load_gyro_scale(ds5_device* device) {
+  PHIDP_PREPARSED_DATA descriptor = nullptr;
+  if (!HidD_GetPreparsedData(device->handle, &descriptor)) return false;
+  HIDP_CAPS caps{};
+  const auto status = HidP_GetCaps(descriptor, &caps);
+  HidD_FreePreparsedData(descriptor);
+  if (status != HIDP_STATUS_SUCCESS || caps.FeatureReportByteLength < kCalibrationReportSize) return false;
+  // Windows expects the maximum feature size, even for the shorter calibration report.
+  std::vector<uint8_t> report(caps.FeatureReportByteLength);
+  report[0] = 0x05;
+  if (!HidD_GetFeature(device->handle, report.data(), caps.FeatureReportByteLength)) return false;
+  return ds5_internal_gyro_scale(report.data(), report.size(), device->gyro_scale);
+}
+
 std::string lower_copy(std::string value) {
   std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   return value;
@@ -315,6 +329,26 @@ ds5_result ds5_poll_state_timeout(ds5_device* device, uint32_t timeout_ms, ds5_s
 
 ds5_result ds5_try_poll_state(ds5_device* device, ds5_state* state) {
   return ds5_poll_state_timeout(device, 0u, state);
+}
+
+ds5_result ds5_get_gyro_dps(ds5_device* device, const ds5_state* state, float* x, float* y, float* z) {
+  if (!device || !state || !x || !y || !z || !ds5_validate_struct(state->size, state->version, sizeof(ds5_state))) {
+    ds5_set_last_error_message("Gyroscope conversion requires a device, a valid state and three outputs");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (device->info.transport != DS5_TRANSPORT_USB || state->transport != DS5_TRANSPORT_USB) {
+    ds5_set_last_error_message("Gyroscope calibration requires a USB device and USB input");
+    return DS5_E_UNSUPPORTED_TRANSPORT;
+  }
+  std::lock_guard<std::mutex> lock(device->calibration_mutex);
+  if (device->gyro_scale[0] == 0.0f && !load_gyro_scale(device)) {
+    ds5_set_last_error_message("Cannot read valid DualSense gyroscope calibration");
+    return DS5_E_IO;
+  }
+  *x = state->gyro_x * device->gyro_scale[0];
+  *y = state->gyro_y * device->gyro_scale[1];
+  *z = state->gyro_z * device->gyro_scale[2];
+  return DS5_OK;
 }
 
 static ds5_result ds5_write_current_output(ds5_device* device, ds5_output_update update = ds5_output_update::non_trigger,
