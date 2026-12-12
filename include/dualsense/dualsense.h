@@ -337,6 +337,9 @@ DS5_API ds5_result ds5_send_raw_output_report(ds5_device* device, const void* by
 DS5_API ds5_result ds5_audio_enumerate_endpoints(ds5_context* context, ds5_audio_endpoint* endpoints, uint32_t capacity, uint32_t* count);
 /* Blocking shared-mode WASAPI playback of PCM data to an explicit endpoint id, or default render endpoint when NULL/empty. */
 DS5_API ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id, const void* pcm, uint32_t bytes, const ds5_audio_format* format);
+/* Blocking USB speaker playback. Input is mono 48 kHz signed 16-bit PCM, count in samples.
+   Selects the controller's internal speaker route. Never falls back to a Windows default endpoint. */
+DS5_API ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_t sample_count);
 /* Starts background capture from an explicit endpoint id, or default capture endpoint when NULL/empty. */
 DS5_API ds5_result ds5_audio_capture_start(ds5_context* context, const char* endpoint_id, const ds5_audio_format* preferred_format, ds5_audio_capture_callback callback, void* user_data, ds5_audio_capture** capture);
 /* Stops capture, joins the worker thread, and frees the capture handle. NULL is allowed. */

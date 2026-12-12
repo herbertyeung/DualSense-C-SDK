@@ -334,6 +334,9 @@ class Controller {
 
   Trigger leftTrigger() const { return Trigger(device_, true); }
   Trigger rightTrigger() const { return Trigger(device_, false); }
+  void playSpeaker(const int16_t* mono, uint32_t sampleCount) const {
+    throwIfFailed(ds5_play_speaker_pcm(device_, mono, sampleCount));
+  }
   Haptics haptics() const { return Haptics(device_); }
   Triggers triggers() const { return Triggers(device_); }
   void setPlayerLeds(uint8_t mask) const {

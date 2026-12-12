@@ -99,6 +99,16 @@ void write_trigger(uint8_t* target, const ds5_trigger_effect& effect) {
 
 }  // namespace
 
+ds5_internal_output_report ds5_internal_build_speaker_report() {
+  ds5_internal_output_report report{};
+  report.size = kUsbOutputReportSize;
+  report.bytes[kReportIdOffset] = kUsbOutputReportId;
+  report.bytes[kValidFlag0Offset] = (1u << 5u) | (1u << 7u);
+  report.bytes[6] = 0x54;
+  report.bytes[8] = 3u << 4u;
+  return report;
+}
+
 ds5_internal_output_report ds5_internal_build_usb_output_report(
     const ds5_output_state* state, ds5_output_update update, const uint8_t* curve) {
   ds5_internal_output_report report{};

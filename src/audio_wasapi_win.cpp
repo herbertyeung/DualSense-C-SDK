@@ -6,6 +6,7 @@
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
 #include <propsys.h>
+#include <setupapi.h>
 
 #include <atomic>
 #include <algorithm>
@@ -103,12 +104,78 @@ std::string endpoint_id(IMMDevice* device) {
   return result;
 }
 
+bool controller_container(const ds5_device_info& info, GUID& container) {
+  const std::wstring path = ds5_utf8_to_wide(info.path);
+  if (path.empty()) return false;
+  HDEVINFO devices = SetupDiCreateDeviceInfoList(nullptr, nullptr);
+  if (devices == INVALID_HANDLE_VALUE) return false;
+  SP_DEVICE_INTERFACE_DATA interface_info{};
+  interface_info.cbSize = sizeof(interface_info);
+  SP_DEVINFO_DATA node{};
+  node.cbSize = sizeof(node);
+  bool found = false;
+  if (SetupDiOpenDeviceInterfaceW(devices, path.c_str(), 0, &interface_info)) {
+    // The size query also returns the device node associated with this HID interface.
+    DWORD bytes = 0;
+    SetupDiGetDeviceInterfaceDetailW(devices, &interface_info, nullptr, 0, &bytes, &node);
+    const DEVPROPKEY key{PKEY_Device_ContainerId.fmtid, PKEY_Device_ContainerId.pid};
+    DEVPROPTYPE type = 0;
+    found = GetLastError() == ERROR_INSUFFICIENT_BUFFER &&
+            SetupDiGetDevicePropertyW(devices, &node, &key, &type, reinterpret_cast<PBYTE>(&container),
+                                      sizeof(container), nullptr, 0) &&
+            type == DEVPROP_TYPE_GUID && !IsEqualGUID(container, GUID_NULL);
+  }
+  SetupDiDestroyDeviceInfoList(devices);
+  return found;
+}
+
+bool has_container(IMMDevice* endpoint, const GUID& expected) {
+  ComPtr<IPropertyStore> store;
+  if (FAILED(endpoint->OpenPropertyStore(STGM_READ, store.put()))) return false;
+  PROPVARIANT value{};
+  const bool matches = SUCCEEDED(store->GetValue(PKEY_Device_ContainerId, &value)) &&
+                       value.vt == VT_CLSID && value.puuid && IsEqualGUID(*value.puuid, expected);
+  PropVariantClear(&value);
+  return matches;
+}
+
 ds5_result create_enumerator(ComPtr<IMMDeviceEnumerator>& enumerator) {
   HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
                                 reinterpret_cast<void**>(enumerator.put()));
   if (FAILED(hr)) {
     ds5_set_last_error_message("Failed to create MMDeviceEnumerator");
     return DS5_E_AUDIO;
+  }
+  return DS5_OK;
+}
+
+ds5_result find_speaker(const ds5_device_info& info, std::string& id) {
+  GUID container{};
+  if (!controller_container(info, container)) {
+    ds5_set_last_error_message("Cannot identify the USB controller's audio container");
+    return DS5_E_NOT_FOUND;
+  }
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  if (create_enumerator(enumerator) != DS5_OK) return DS5_E_AUDIO;
+  ComPtr<IMMDeviceCollection> collection;
+  UINT count = 0;
+  if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, collection.put())) ||
+      FAILED(collection->GetCount(&count))) {
+    ds5_set_last_error_message("Cannot enumerate active audio outputs");
+    return DS5_E_AUDIO;
+  }
+  for (UINT index = 0; index < count; ++index) {
+    ComPtr<IMMDevice> endpoint;
+    if (FAILED(collection->Item(index, endpoint.put())) || !has_container(endpoint.get(), container)) continue;
+    if (!id.empty()) {
+      ds5_set_last_error_message("Multiple audio outputs match this controller");
+      return DS5_E_AUDIO;
+    }
+    id = endpoint_id(endpoint.get());
+  }
+  if (id.empty()) {
+    ds5_set_last_error_message("No active speaker for this controller. Check Windows sound settings");
+    return DS5_E_NOT_FOUND;
   }
   return DS5_OK;
 }
@@ -332,16 +399,25 @@ ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id_valu
 
   ComPtr<IAudioRenderClient> render_client;
   if (FAILED(audio_client->GetService(__uuidof(IAudioRenderClient), reinterpret_cast<void**>(render_client.put())))) {
+    CoTaskMemFree(mix_wave_ptr);
     ds5_set_last_error_message("Failed to acquire IAudioRenderClient");
     return DS5_E_AUDIO;
   }
 
   UINT32 buffer_frames = 0;
-  audio_client->GetBufferSize(&buffer_frames);
+  if (FAILED(audio_client->GetBufferSize(&buffer_frames)) || !buffer_frames) {
+    CoTaskMemFree(mix_wave_ptr);
+    ds5_set_last_error_message("Cannot get audio output buffer size");
+    return DS5_E_AUDIO;
+  }
   const uint8_t* source = static_cast<const uint8_t*>(playback_pcm);
   uint32_t remaining = playback_bytes;
   const uint32_t frame_bytes = wave_to_use->nBlockAlign;
-  uint32_t written_frames_total = 0;
+  if (!frame_bytes || !wave_to_use->nSamplesPerSec || remaining % frame_bytes != 0u) {
+    CoTaskMemFree(mix_wave_ptr);
+    ds5_set_last_error_message("Playback requires complete PCM frames and a valid sample rate");
+    return DS5_E_INVALID_ARGUMENT;
+  }
 
   if (FAILED(audio_client->Start())) {
     CoTaskMemFree(mix_wave_ptr);
@@ -349,9 +425,20 @@ ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id_valu
     return DS5_E_AUDIO;
   }
 
+  const auto finish = [&](ds5_result status, const char* message) {
+    audio_client->Stop();
+    CoTaskMemFree(mix_wave_ptr);
+    if (status != DS5_OK) ds5_set_last_error_message(message);
+    return status;
+  };
+  const auto expected_ms = (uint64_t{playback_bytes} / frame_bytes * 1000u) / wave_to_use->nSamplesPerSec;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(expected_ms + 1000u);
   while (remaining > 0u) {
     UINT32 padding = 0;
-    audio_client->GetCurrentPadding(&padding);
+    if (FAILED(audio_client->GetCurrentPadding(&padding)) || padding > buffer_frames) {
+      return finish(DS5_E_AUDIO, "Audio output became unavailable");
+    }
+    if (std::chrono::steady_clock::now() >= deadline) return finish(DS5_E_TIMEOUT, "Audio playback timed out");
     UINT32 available_frames = buffer_frames - padding;
     if (available_frames == 0u) {
       std::this_thread::sleep_for(std::chrono::milliseconds(4));
@@ -359,41 +446,62 @@ ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id_valu
     }
 
     UINT32 frames_to_write = std::min<UINT32>(available_frames, remaining / frame_bytes);
-    if (frames_to_write == 0u) {
-      break;
-    }
     BYTE* destination = nullptr;
     if (FAILED(render_client->GetBuffer(frames_to_write, &destination))) {
-      audio_client->Stop();
-      CoTaskMemFree(mix_wave_ptr);
-      ds5_set_last_error_message("Failed to acquire audio render buffer");
-      return DS5_E_AUDIO;
+      return finish(DS5_E_AUDIO, "Failed to acquire audio render buffer");
     }
     const uint32_t copy_bytes = frames_to_write * frame_bytes;
     std::memcpy(destination, source, copy_bytes);
-    render_client->ReleaseBuffer(frames_to_write, 0);
+    if (FAILED(render_client->ReleaseBuffer(frames_to_write, 0))) {
+      return finish(DS5_E_AUDIO, "Failed to submit audio render buffer");
+    }
     source += copy_bytes;
     remaining -= copy_bytes;
-    written_frames_total += frames_to_write;
   }
 
   // Shared-mode render clients queue data faster than the endpoint can play it.
   // Wait for the queued frames to drain before Stop(), otherwise short tones can
   // be discarded before the DualSense speaker makes an audible sound.
-  const uint32_t expected_ms = wave_to_use->nSamplesPerSec > 0
-                                  ? (written_frames_total * 1000u) / wave_to_use->nSamplesPerSec
-                                  : 0u;
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(expected_ms + 500u);
   while (std::chrono::steady_clock::now() < deadline) {
     UINT32 padding = 0;
-    if (FAILED(audio_client->GetCurrentPadding(&padding)) || padding == 0u) {
-      break;
-    }
+    if (FAILED(audio_client->GetCurrentPadding(&padding))) return finish(DS5_E_AUDIO, "Audio output disconnected");
+    if (padding == 0u) return finish(DS5_OK, "");
     std::this_thread::sleep_for(std::chrono::milliseconds(8));
   }
-  audio_client->Stop();
-  CoTaskMemFree(mix_wave_ptr);
-  return DS5_OK;
+  return finish(DS5_E_TIMEOUT, "Audio output did not drain");
+}
+
+ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
+  if (!device || !mono || !sample_count || sample_count > UINT32_MAX / (4u * sizeof(float))) {
+    ds5_set_last_error_message("Speaker playback requires a device and mono PCM samples");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (device->info.transport != DS5_TRANSPORT_USB) {
+    ds5_set_last_error_message("Internal speaker playback requires a USB controller");
+    return DS5_E_UNSUPPORTED_TRANSPORT;
+  }
+  ComInit com;
+  if (FAILED(com.hr())) {
+    ds5_set_last_error_message("Failed to initialize COM for controller speaker playback");
+    return DS5_E_AUDIO;
+  }
+  std::string id;
+  const auto lookup = find_speaker(device->info, id);
+  if (lookup != DS5_OK) return lookup;
+
+  // Output path 3 sends the right channel to the speaker. Leave the two haptic channels silent.
+  std::vector<int16_t> frames(sample_count * 4u);
+  for (uint32_t index = 0; index < sample_count; ++index) frames[index * 4u + 1u] = mono[index];
+  const auto route = ds5_internal_build_speaker_report();
+  {
+    std::lock_guard<std::mutex> lock(device->mutex);
+    const auto result = ds5_send_raw_output_report(device, route.bytes, route.size);
+    if (result != DS5_OK) return result;
+  }
+  ds5_audio_format format{};
+  ds5_audio_format_init(&format, 48000, 4, 16);
+  return ds5_audio_play_pcm(device->context, id.c_str(), frames.data(),
+                            static_cast<uint32_t>(frames.size() * sizeof(int16_t)), &format);
 }
 
 ds5_result ds5_audio_capture_start(ds5_context* context, const char* endpoint_id_value, const ds5_audio_format* preferred_format,

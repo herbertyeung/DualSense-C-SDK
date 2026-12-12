@@ -600,6 +600,24 @@ static void test_touchpad_parser_decodes_two_fingers() {
   assert(state.touch[0].active && !state.touch[1].active);
 }
 
+static void test_speaker_route_and_input_validation() {
+  const auto report = ds5_internal_build_speaker_report();
+  assert(report.size == 48u && report.bytes[0] == 2);
+  assert(report.bytes[1] == 0xa0 && report.bytes[2] == 0);
+  assert(report.bytes[6] >= 0x3d && report.bytes[6] <= 0x64 && report.bytes[8] == 0x30);
+  for (size_t index = 9; index < report.size; ++index) assert(report.bytes[index] == 0);
+  ds5_device device{};
+  int16_t sample = 0;
+  assert(ds5_play_speaker_pcm(nullptr, &sample, 1) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_play_speaker_pcm(&device, nullptr, 1) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_play_speaker_pcm(&device, &sample, 0) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_play_speaker_pcm(&device, &sample, UINT32_MAX) == DS5_E_INVALID_ARGUMENT);
+  device.info.transport = DS5_TRANSPORT_BLUETOOTH;
+  assert(ds5_play_speaker_pcm(&device, &sample, 1) == DS5_E_UNSUPPORTED_TRANSPORT);
+  device.info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_play_speaker_pcm(&device, &sample, 1) == DS5_E_NOT_FOUND);
+}
+
 static void test_wav_pcm_loader_reads_commander_asset() {
   std::vector<uint8_t> pcm;
   ds5_audio_format format{};
@@ -1102,6 +1120,7 @@ int main() {
     run_test("usb_gyro_calibration", test_usb_gyro_calibration);
     run_test("normalized_touch_coordinates", test_normalized_touch_coordinates);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);
+    run_test("speaker_route_and_input_validation", test_speaker_route_and_input_validation);
     run_test("ship_controls_map_dualsense_state_and_move_forward", test_ship_controls_map_dualsense_state_and_move_forward);
     run_test("left_stick_right_strafes_ship_without_yawing", test_left_stick_right_strafes_ship_without_yawing);
     run_test("left_stick_down_moves_ship_backward", test_left_stick_down_moves_ship_backward);

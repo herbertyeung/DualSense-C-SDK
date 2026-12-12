@@ -94,6 +94,14 @@ ds5_state_init(&state);
 
 The SDK validates `version == DS5_STRUCT_VERSION` for public input structs. This catches stale bindings and partially initialized structs early.
 
+### USB triggers, motion, touch and speaker
+
+With an open USB `controller`, use `controller.leftTrigger().resistance(0.3f)` or `controller.rightTrigger().vibration(0.25f, 24)`. Call `controller.triggers().off()` to release both. Positions and forces in these C++ helpers range from 0 to 1. `section` and `breakpoint` take start, end and force. `curve` takes ten force values in travel order. The C equivalents use 0–255 with `ds5_set_trigger_effect` and `ds5_set_trigger_curve`.
+
+Pass the same USB snapshot to `controller.gyroDps(state)` and `controller.touchpad(state)`. The first gyro call reads factory calibration. Each active contact has an ID and normalized coordinates from the top left. C callers use `ds5_get_gyro_dps` and `ds5_touch_coordinates`.
+
+`controller.playSpeaker(samples, count)` and `ds5_play_speaker_pcm` take mono 48 kHz signed 16-bit PCM. Count samples, not bytes. Call from a worker thread because playback blocks. The SDK selects the matching USB speaker, routes audio away from the headphone jack and sets the controller's speaker level. Windows volume and mute remain unchanged.
+
 ### Minimal C Example
 
 ```c
@@ -346,6 +354,14 @@ ds5_state_init(&state);
 ```
 
 SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样可以更早发现过期 binding 或未完整初始化的结构体。
+
+### USB 扳机、陀螺仪、触摸板和扬声器
+
+打开 USB 手柄后，调用 `controller.leftTrigger().resistance(0.3f)` 设置左侧阻力，或用 `controller.rightTrigger().vibration(0.25f, 24)` 设置右侧振动。用 `controller.triggers().off()` 解除两侧效果。C++ 快捷方法的位置和力度范围为 0–1。`section` 和 `breakpoint` 依次接收起点、终点、力度，`curve` 按行程顺序接收十个力度值。C 接口 `ds5_set_trigger_effect` 和 `ds5_set_trigger_curve` 使用 0–255。
+
+同一帧可以同时传给 `controller.gyroDps(state)` 和 `controller.touchpad(state)`。首次读取角速度时会查询出厂校准数据，单位为度/秒。触点以左上角为原点，坐标范围为 0–1，使用前检查 `active`。对应的 C 接口为 `ds5_get_gyro_dps` 和 `ds5_touch_coordinates`。
+
+`controller.playSpeaker(samples, count)` 和 `ds5_play_speaker_pcm` 接收 48 kHz 单声道有符号 16 位 PCM，长度按采样点计。播放会等待音频结束，建议放在工作线程。SDK 匹配同一只 USB 手柄，将音频从耳机孔切到内置扬声器并设置手柄扬声器电平，保留 Windows 音量和静音设置。
 
 ### 最小 C 示例
 
