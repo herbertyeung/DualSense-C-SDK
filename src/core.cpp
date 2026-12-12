@@ -1,4 +1,5 @@
 #include "core.h"
+#include "report_parser.h"
 
 #include <combaseapi.h>
 
@@ -196,7 +197,8 @@ ds5_result ds5_get_capabilities(ds5_device* device, ds5_capabilities* capabiliti
     ds5_set_last_error_message("ds5_get_capabilities received invalid arguments");
     return DS5_E_INVALID_ARGUMENT;
   }
-  *capabilities = device->info.capabilities;
+  const uint8_t report_id = device->last_input_report_id.load(std::memory_order_relaxed);
+  *capabilities = ds5_internal_capabilities_for_transport(device->info.transport, report_id);
   return DS5_OK;
 }
 

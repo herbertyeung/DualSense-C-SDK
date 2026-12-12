@@ -301,7 +301,14 @@ ds5_result ds5_poll_state_timeout(ds5_device* device, uint32_t timeout_ms, ds5_s
   if (result != DS5_OK) {
     return result;
   }
-  return ds5_internal_parse_input_report(buffer, read, device->info.transport, state);
+  result = ds5_internal_parse_input_report(buffer, read, device->info.transport, state);
+  if (result != DS5_OK) {
+    ds5_set_last_error_message(result == DS5_E_IO ? "DualSense Bluetooth input CRC mismatch"
+                                                 : "Unexpected DualSense input report ID or length");
+    return DS5_E_IO;
+  }
+  device->last_input_report_id.store(buffer[0], std::memory_order_relaxed);
+  return DS5_OK;
 }
 
 ds5_result ds5_try_poll_state(ds5_device* device, ds5_state* state) {

@@ -9,6 +9,7 @@
 
 #include <Windows.h>
 
+#include <atomic>
 #include <mutex>
 #include <string>
 
@@ -29,6 +30,8 @@ struct ds5_device {
   ds5_output_state output{};
   std::mutex mutex;
   std::mutex input_mutex;
+  // Capability queries must not wait for a blocking input read.
+  std::atomic<uint8_t> last_input_report_id{0};
   HANDLE input_event = nullptr;
   OVERLAPPED input_overlapped{};
   uint8_t input_buffer[DS5_RAW_REPORT_MAX]{};

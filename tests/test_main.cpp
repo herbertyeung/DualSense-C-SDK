@@ -1,6 +1,7 @@
 #include <cstring>
 #include <exception>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -180,6 +181,8 @@ static void test_reset_feedback_output_encoding_is_clear() {
 
 static void test_capabilities_for_usb_are_full_featured() {
   ds5_capabilities caps = ds5_internal_capabilities_for_transport(DS5_TRANSPORT_USB);
+  assert((caps.flags & DS5_CAP_TOUCHPAD) != 0u);
+  assert((caps.flags & DS5_CAP_IMU) != 0u);
   assert((caps.flags & DS5_CAP_HAPTICS) != 0u);
   assert((caps.flags & DS5_CAP_ADAPTIVE_TRIGGERS) != 0u);
   assert((caps.flags & DS5_CAP_AUDIO_SPEAKER) != 0u);
@@ -192,32 +195,19 @@ static void test_capabilities_for_bluetooth_are_reduced() {
   assert((caps.flags & DS5_CAP_ADAPTIVE_TRIGGERS) == 0u);
   assert((caps.flags & DS5_CAP_LIGHTBAR) == 0u);
   assert((caps.flags & DS5_CAP_INPUT) != 0u);
+  assert((caps.flags & DS5_CAP_RAW_REPORTS) != 0u);
+  assert((caps.flags & (DS5_CAP_TOUCHPAD | DS5_CAP_IMU)) == 0u);
+  assert(ds5_internal_capabilities_for_transport(DS5_TRANSPORT_UNKNOWN).flags == 0u);
 }
 
 static void test_usb_input_report_parser() {
-  unsigned char report[64]{};
-  report[0] = 0x01;
-  report[1] = 128;
-  report[2] = 129;
-  report[3] = 130;
-  report[4] = 131;
-  report[5] = 25;
-  report[6] = 230;
-  report[8] = 0x30;
-  report[9] = 0x24;
-  report[11] = 80;
-  report[16] = 0x01;
-  report[17] = 0x02;
-  report[18] = 0x03;
-  report[19] = 0x04;
-  report[20] = 0x05;
-  report[21] = 0x06;
-  report[22] = 0x07;
-  report[23] = 0x08;
-  report[24] = 0x09;
-  report[25] = 0x0a;
-  report[26] = 0x0b;
-  report[27] = 0x0c;
+  // Synthetic USB frame based on Linux hid-playstation.c dualsense_input_report.
+  // The timestamp and fourth button byte must not affect contacts or charge.
+  const uint8_t report[] = {
+      0x01, 0x80, 0x81, 0x82, 0x83, 0x19, 0xe6, 0x00, 0x30, 0x24, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00,
+      0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x78, 0x56, 0x34, 0x12,
+      0x00, 0x80, 0x00, 0x00, 0x00, 0x81, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
   ds5_state state{};
   ds5_result result = ds5_internal_parse_input_report(report, sizeof(report), DS5_TRANSPORT_USB, &state);
@@ -228,7 +218,8 @@ static void test_usb_input_report_parser() {
   assert(state.right_trigger == 230);
   assert((state.buttons & DS5_BUTTON_CROSS) != 0u);
   assert((state.buttons & DS5_BUTTON_SQUARE) != 0u);
-  assert(state.battery_percent == 80);
+  assert(state.battery_percent == 100);
+  assert(!state.touch[0].active && !state.touch[1].active);
   assert(state.gyro_x == 0x0201);
   assert(state.gyro_y == 0x0403);
   assert(state.gyro_z == 0x0605);
@@ -236,6 +227,20 @@ static void test_usb_input_report_parser() {
   assert(state.accel_y == 0x0a09);
   assert(state.accel_z == 0x0c0b);
   assert(state.raw_report_size == sizeof(report));
+  assert(std::memcmp(state.raw_report, report, sizeof(report)) == 0);
+}
+
+static void test_usb_battery_status() {
+  uint8_t report[64]{0x01};
+  const struct { uint8_t status; uint8_t percent; } cases[] = {
+      {0x00, 5}, {0x08, 85}, {0x0a, 100}, {0x13, 35}, {0x1a, 100},
+      {0x20, 100}, {0xa3, 0}, {0xb3, 0}, {0xf3, 0}, {0x34, 0}};
+  ds5_state state{};
+  for (const auto& sample : cases) {
+    report[53] = sample.status;
+    assert(ds5_internal_parse_input_report(report, sizeof(report), DS5_TRANSPORT_USB, &state) == DS5_OK);
+    assert(state.battery_percent == sample.percent);
+  }
 }
 
 static void test_bluetooth_short_input_report_parser() {
@@ -268,6 +273,117 @@ static void test_bluetooth_short_input_report_parser() {
   assert((state.buttons & DS5_BUTTON_TOUCHPAD) != 0u);
   assert(state.transport == DS5_TRANSPORT_BLUETOOTH);
   assert(state.raw_report_size == sizeof(report));
+
+  // Windows may deliver the simple report in a maximum-sized HID buffer.
+  uint8_t padded[78];
+  std::memset(padded, 0x55, sizeof(padded));
+  std::memcpy(padded, report, sizeof(report));
+  padded[7] |= 0x04;
+  ds5_state simple{};
+  assert(ds5_internal_parse_input_report(padded, sizeof(padded), DS5_TRANSPORT_BLUETOOTH, &simple) == DS5_OK);
+  assert(simple.buttons == state.buttons && simple.dpad == state.dpad);
+  assert(simple.left_trigger == 44 && simple.right_trigger == 210);
+  assert(!simple.touch[0].active && !simple.touch[1].active);
+  assert(simple.gyro_x == 0 && simple.accel_z == 0 && simple.battery_percent == 0);
+  assert(simple.raw_report_size == sizeof(padded));
+  assert(std::memcmp(simple.raw_report, padded, sizeof(padded)) == 0);
+}
+
+// Fixed independent checksum from zlib.crc32(b'\xa1' + frame[:74]), little-endian.
+static constexpr uint8_t kBluetoothFrame[] = {
+    0x31, 0x01, 0x7f, 0x80, 0x81, 0x82, 0x2c, 0xd2, 0x06, 0x24, 0x82, 0x07, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0xfe, 0xff, 0xff, 0x7f, 0x00, 0x80, 0x2c, 0x00, 0xa0,
+    0xff, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x34, 0x12, 0x36, 0x86,
+    0xbc, 0x45, 0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xd3, 0x66, 0x5e, 0x5f};
+
+static void test_bluetooth_extended_input_report_parser() {
+  ds5_state state{};
+  assert(ds5_internal_parse_input_report(kBluetoothFrame, sizeof(kBluetoothFrame),
+                                         DS5_TRANSPORT_BLUETOOTH, &state) == DS5_OK);
+  assert(state.left_stick_x == 127 && state.left_stick_y == 128);
+  assert(state.right_stick_x == 129 && state.right_stick_y == 130);
+  assert(state.left_trigger == 44 && state.right_trigger == 210);
+  assert(state.dpad == DS5_DPAD_DOWN);
+  assert(state.buttons == (DS5_BUTTON_CROSS | DS5_BUTTON_R1 | DS5_BUTTON_R3 |
+                           DS5_BUTTON_PS | DS5_BUTTON_TOUCHPAD | DS5_BUTTON_MUTE));
+  assert(state.gyro_x == -2 && state.gyro_y == 32767 && state.gyro_z == -32768);
+  assert(state.accel_x == 44 && state.accel_y == -96 && state.accel_z == 1024);
+  assert(state.touch[0].active && state.touch[0].x == 0x234 && state.touch[0].y == 0x361);
+  assert(!state.touch[1].active && state.touch[1].id == 6);
+  assert(state.battery_percent == 65);
+  assert(state.transport == DS5_TRANSPORT_BLUETOOTH);
+  assert(state.raw_report_size == sizeof(kBluetoothFrame));
+  assert(std::memcmp(state.raw_report, kBluetoothFrame, sizeof(kBluetoothFrame)) == 0);
+}
+
+static void test_invalid_input_frames_preserve_state() {
+  uint8_t report[79]{0x01};
+  ds5_state state{};
+  state.buttons = DS5_BUTTON_CROSS;
+  const auto reject = [&](ds5_transport transport, size_t length) {
+    assert(ds5_internal_parse_input_report(report, length, transport, &state) != DS5_OK);
+    assert(state.buttons == DS5_BUTTON_CROSS);
+  };
+  assert(ds5_internal_parse_input_report(nullptr, 64, DS5_TRANSPORT_USB, &state) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_internal_parse_input_report(report, 64, DS5_TRANSPORT_USB, nullptr) == DS5_E_INVALID_ARGUMENT);
+  reject(DS5_TRANSPORT_UNKNOWN, 64);
+  for (size_t length = 0; length <= sizeof(report); ++length) {
+    if (length != 64) reject(DS5_TRANSPORT_USB, length);
+    if (length != 10 && length != 78) reject(DS5_TRANSPORT_BLUETOOTH, length);
+  }
+  report[0] = 0x7f;
+  reject(DS5_TRANSPORT_USB, 64);
+  reject(DS5_TRANSPORT_BLUETOOTH, 78);
+  std::memcpy(report, kBluetoothFrame, sizeof(kBluetoothFrame));
+  reject(DS5_TRANSPORT_USB, 64);
+  reject(DS5_TRANSPORT_BLUETOOTH, 77);
+  reject(DS5_TRANSPORT_BLUETOOTH, 79);
+  for (size_t index = 1; index < sizeof(kBluetoothFrame); ++index) {
+    report[index] ^= 1u;
+    reject(DS5_TRANSPORT_BLUETOOTH, 78);
+    report[index] ^= 1u;
+  }
+}
+
+static void test_bluetooth_capabilities_follow_valid_input() {
+  // Preload one packet at a time so the public polling path can run without hardware.
+  std::unique_ptr<ds5_device, decltype(&ds5_close)> device(new ds5_device(), ds5_close);
+  device->info.transport = DS5_TRANSPORT_BLUETOOTH;
+  device->info.capabilities = ds5_internal_capabilities_for_transport(device->info.transport);
+  device->input_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  assert(device->input_event != nullptr);
+  HANDLE writer = nullptr;
+  assert(CreatePipe(&device->handle, &writer, nullptr, 0));
+  std::unique_ptr<void, decltype(&CloseHandle)> sender(writer, CloseHandle);
+  ds5_state state{};
+  ds5_state_init(&state);
+  const auto poll = [&](const uint8_t* packet, DWORD size) {
+    DWORD written = 0;
+    assert(WriteFile(sender.get(), packet, size, &written, nullptr) && written == size);
+    return ds5_try_poll_state(device.get(), &state);
+  };
+  const auto flags = [&]() {
+    ds5_capabilities caps{};
+    ds5_capabilities_init(&caps);
+    assert(ds5_get_capabilities(device.get(), &caps) == DS5_OK);
+    return caps.flags;
+  };
+  const uint32_t basic = DS5_CAP_INPUT | DS5_CAP_RAW_REPORTS;
+  const uint32_t extended = basic | DS5_CAP_TOUCHPAD | DS5_CAP_IMU;
+  assert(flags() == basic);
+  uint8_t corrupt[78]{0x31};
+  assert(poll(corrupt, sizeof(corrupt)) == DS5_E_IO);
+  assert(std::strstr(ds5_get_last_error(), "CRC") != nullptr);
+  assert(flags() == basic);
+  assert(poll(kBluetoothFrame, sizeof(kBluetoothFrame)) == DS5_OK);
+  assert(flags() == extended && state.touch[0].active);
+  const uint8_t simple[10]{0x01};
+  assert(poll(simple, sizeof(simple) - 1) == DS5_E_IO);
+  assert(flags() == extended && state.touch[0].active);
+  assert(poll(simple, sizeof(simple)) == DS5_OK);
+  assert(flags() == basic && !state.touch[0].active && state.gyro_x == 0);
 }
 
 static void test_bluetooth_output_reports_are_rejected_before_io() {
@@ -343,14 +459,14 @@ static void test_touchpad_parser_decodes_two_fingers() {
   unsigned char report[64]{};
   report[0] = 0x01;
   report[8] = DS5_DPAD_NONE;
-  report[30] = 0x05;
-  report[31] = 0x34;
-  report[32] = 0x12;
-  report[33] = 0x56;
-  report[34] = 0x86;
-  report[35] = 0xbc;
-  report[36] = 0x0a;
-  report[37] = 0xde;
+  report[33] = 0x05;
+  report[34] = 0x34;
+  report[35] = 0x12;
+  report[36] = 0x36;
+  report[37] = 0x06;
+  report[38] = 0xbc;
+  report[39] = 0x45;
+  report[40] = 0x21;
 
   ds5_state state{};
   ds5_result result = ds5_internal_parse_input_report(report, sizeof(report), DS5_TRANSPORT_USB, &state);
@@ -358,11 +474,14 @@ static void test_touchpad_parser_decodes_two_fingers() {
   assert(state.touch[0].active == 1u);
   assert(state.touch[0].id == 5u);
   assert(state.touch[0].x == 0x234u);
-  assert(state.touch[0].y == 0x561u);
-  assert(state.touch[1].active == 0u);
+  assert(state.touch[0].y == 0x361u);
+  assert(state.touch[1].active == 1u);
   assert(state.touch[1].id == 6u);
-  assert(state.touch[1].x == 0xabcu);
-  assert(state.touch[1].y == 0xde0u);
+  assert(state.touch[1].x == 0x5bcu);
+  assert(state.touch[1].y == 0x214u);
+  report[37] |= 0x80;
+  assert(ds5_internal_parse_input_report(report, sizeof(report), DS5_TRANSPORT_USB, &state) == DS5_OK);
+  assert(state.touch[0].active && !state.touch[1].active);
 }
 
 static void test_wav_pcm_loader_reads_commander_asset() {
@@ -852,7 +971,11 @@ int main() {
     run_test("capabilities_for_usb_are_full_featured", test_capabilities_for_usb_are_full_featured);
     run_test("capabilities_for_bluetooth_are_reduced", test_capabilities_for_bluetooth_are_reduced);
     run_test("usb_input_report_parser", test_usb_input_report_parser);
+    run_test("usb_battery_status", test_usb_battery_status);
     run_test("bluetooth_short_input_report_parser", test_bluetooth_short_input_report_parser);
+    run_test("bluetooth_extended_input_report_parser", test_bluetooth_extended_input_report_parser);
+    run_test("invalid_input_frames_preserve_state", test_invalid_input_frames_preserve_state);
+    run_test("bluetooth_capabilities_follow_valid_input", test_bluetooth_capabilities_follow_valid_input);
     run_test("bluetooth_output_reports_are_rejected_before_io", test_bluetooth_output_reports_are_rejected_before_io);
     run_test("output_report_builder_light_rumble_trigger", test_output_report_builder_light_rumble_trigger);
     run_test("output_report_builder_encodes_all_public_trigger_modes", test_output_report_builder_encodes_all_public_trigger_modes);

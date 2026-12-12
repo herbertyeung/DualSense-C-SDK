@@ -5,12 +5,12 @@
 
 namespace {
 
-constexpr uint8_t kShortInputReportId = 0x01u;
+constexpr uint8_t kStandardInputReportId = 0x01u;
 constexpr uint8_t kBluetoothExtendedInputReportId = 0x31u;
+constexpr size_t kUsbReportSize = 64u;
 constexpr size_t kBluetoothShortReportSize = 10u;
-constexpr size_t kExtendedReportMinSize = 17u;
-constexpr size_t kPayloadMinSize = 16u;
-constexpr size_t kReportIdSize = 1u;
+constexpr size_t kBluetoothReportSize = 78u;
+static_assert(kUsbReportSize <= DS5_RAW_REPORT_MAX && kBluetoothReportSize <= DS5_RAW_REPORT_MAX);
 
 constexpr size_t kLeftStickXOffset = 0u;
 constexpr size_t kLeftStickYOffset = 1u;
@@ -21,12 +21,10 @@ constexpr size_t kRightTriggerOffset = 5u;
 constexpr size_t kButton0Offset = 7u;
 constexpr size_t kButton1Offset = 8u;
 constexpr size_t kButton2Offset = 9u;
-constexpr size_t kBatteryOffset = 10u;
 constexpr size_t kImuOffset = 15u;
-constexpr size_t kImuBytes = 12u;
-constexpr size_t kFirstTouchOffset = 29u;
-constexpr size_t kSecondTouchOffset = 33u;
-constexpr size_t kTouchBytesRequired = 37u;
+constexpr size_t kFirstTouchOffset = 32u;
+constexpr size_t kSecondTouchOffset = 36u;
+constexpr size_t kBatteryOffset = 52u;
 
 constexpr size_t kBluetoothShortLeftStickXOffset = 1u;
 constexpr size_t kBluetoothShortLeftStickYOffset = 2u;
@@ -45,6 +43,15 @@ constexpr size_t kTouchYHighOffset = 3u;
 
 int16_t read_i16_le(const uint8_t* bytes) {
   return static_cast<int16_t>(static_cast<uint16_t>(bytes[0]) | (static_cast<uint16_t>(bytes[1]) << 8));
+}
+
+uint8_t battery_percent(uint8_t status) {
+  const unsigned charging = status >> 4;
+  if (charging == 2u) return 100u;
+  if (charging > 2u) return 0u;
+  // Charging and discharging report 10% bands. Use the midpoint as in hid-playstation.
+  const unsigned band = status & 0x0fu;
+  return static_cast<uint8_t>(std::min(100u, band * 10u + 5u));
 }
 
 void parse_touch_point(const uint8_t* bytes, ds5_touch_point* point) {
@@ -75,22 +82,70 @@ void parse_standard_buttons(uint8_t b0, uint8_t b1, uint8_t b2, ds5_state* state
   if (has_mute && (b2 & 0x04u)) state->buttons |= DS5_BUTTON_MUTE;
 }
 
-void clear_state(ds5_state* state, ds5_transport transport) {
-  std::memset(state, 0, sizeof(*state));
-  state->size = sizeof(*state);
-  state->version = DS5_STRUCT_VERSION;
-  state->transport = transport;
-  state->dpad = DS5_DPAD_NONE;
+uint32_t crc32_byte(uint32_t crc, uint8_t byte) {
+  crc ^= byte;
+  for (unsigned bit = 0; bit < 8; ++bit) {
+    crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+  }
+  return crc;
+}
+
+bool valid_bluetooth_crc(const uint8_t* report) {
+  // The HID input transaction prefix participates in the CRC but Windows omits it.
+  constexpr size_t checksum_offset = kBluetoothReportSize - 4u;
+  uint32_t crc = crc32_byte(0xffffffffu, 0xa1u);
+  for (size_t index = 0; index < checksum_offset; ++index) {
+    crc = crc32_byte(crc, report[index]);
+  }
+  const uint8_t* checksum = report + checksum_offset;
+  const uint32_t expected = checksum[0] | (uint32_t{checksum[1]} << 8) |
+                            (uint32_t{checksum[2]} << 16) | (uint32_t{checksum[3]} << 24);
+  return ~crc == expected;
+}
+
+void parse_bluetooth_short(const uint8_t* bytes, ds5_state* state) {
+  state->left_stick_x = bytes[kBluetoothShortLeftStickXOffset];
+  state->left_stick_y = bytes[kBluetoothShortLeftStickYOffset];
+  state->right_stick_x = bytes[kBluetoothShortRightStickXOffset];
+  state->right_stick_y = bytes[kBluetoothShortRightStickYOffset];
+  parse_standard_buttons(bytes[kBluetoothShortButton0Offset], bytes[kBluetoothShortButton1Offset],
+                         bytes[kBluetoothShortButton2Offset], state, false);
+  state->left_trigger = bytes[kBluetoothShortLeftTriggerOffset];
+  state->right_trigger = bytes[kBluetoothShortRightTriggerOffset];
+}
+
+void parse_extended(const uint8_t* payload, ds5_state* state) {
+  state->left_stick_x = payload[kLeftStickXOffset];
+  state->left_stick_y = payload[kLeftStickYOffset];
+  state->right_stick_x = payload[kRightStickXOffset];
+  state->right_stick_y = payload[kRightStickYOffset];
+  state->left_trigger = payload[kLeftTriggerOffset];
+  state->right_trigger = payload[kRightTriggerOffset];
+  parse_standard_buttons(payload[kButton0Offset], payload[kButton1Offset], payload[kButton2Offset], state, true);
+  state->battery_percent = battery_percent(payload[kBatteryOffset]);
+  const uint8_t* imu = payload + kImuOffset;
+  state->gyro_x = read_i16_le(imu);
+  state->gyro_y = read_i16_le(imu + 2u);
+  state->gyro_z = read_i16_le(imu + 4u);
+  state->accel_x = read_i16_le(imu + 6u);
+  state->accel_y = read_i16_le(imu + 8u);
+  state->accel_z = read_i16_le(imu + 10u);
+  parse_touch_point(payload + kFirstTouchOffset, &state->touch[0]);
+  parse_touch_point(payload + kSecondTouchOffset, &state->touch[1]);
 }
 
 }  // namespace
 
-ds5_capabilities ds5_internal_capabilities_for_transport(ds5_transport transport) {
+ds5_capabilities ds5_internal_capabilities_for_transport(ds5_transport transport, uint8_t input_report_id) {
   ds5_capabilities caps{};
   ds5_capabilities_init(&caps);
   caps.transport = transport;
-  caps.flags = DS5_CAP_INPUT | DS5_CAP_TOUCHPAD | DS5_CAP_IMU | DS5_CAP_RAW_REPORTS;
+  if (transport != DS5_TRANSPORT_USB && transport != DS5_TRANSPORT_BLUETOOTH) return caps;
 
+  caps.flags = DS5_CAP_INPUT | DS5_CAP_RAW_REPORTS;
+  if (transport == DS5_TRANSPORT_USB || input_report_id == kBluetoothExtendedInputReportId) {
+    caps.flags |= DS5_CAP_TOUCHPAD | DS5_CAP_IMU;
+  }
   if (transport == DS5_TRANSPORT_USB) {
     caps.flags |= DS5_CAP_LIGHTBAR | DS5_CAP_PLAYER_LEDS | DS5_CAP_MIC_LED | DS5_CAP_CLASSIC_RUMBLE |
                   DS5_CAP_HAPTICS | DS5_CAP_ADAPTIVE_TRIGGERS | DS5_CAP_AUDIO_SPEAKER |
@@ -101,78 +156,27 @@ ds5_capabilities ds5_internal_capabilities_for_transport(ds5_transport transport
 }
 
 ds5_result ds5_internal_parse_input_report(const uint8_t* bytes, size_t size, ds5_transport transport, ds5_state* state) {
-  if (!bytes || !state) {
+  if (!bytes || !state || size == 0u) {
     return DS5_E_INVALID_ARGUMENT;
   }
 
-  clear_state(state, transport);
+  const bool usb = transport == DS5_TRANSPORT_USB && bytes[0] == kStandardInputReportId && size == kUsbReportSize;
+  const bool bluetooth = transport == DS5_TRANSPORT_BLUETOOTH;
+  // Windows may pad a simple Bluetooth report to the maximum length. Its ID still selects the layout.
+  const bool simple = bluetooth && bytes[0] == kStandardInputReportId &&
+                      (size == kBluetoothShortReportSize || size == kBluetoothReportSize);
+  const bool extended = bluetooth && bytes[0] == kBluetoothExtendedInputReportId && size == kBluetoothReportSize;
+  if (!usb && !simple && !extended) return DS5_E_INVALID_ARGUMENT;
+  if (extended && !valid_bluetooth_crc(bytes)) return DS5_E_IO;
 
-  if (transport == DS5_TRANSPORT_BLUETOOTH && bytes[0] == kShortInputReportId) {
-    if (size < kBluetoothShortReportSize) {
-      return DS5_E_INVALID_ARGUMENT;
-    }
-    // Windows may expose Bluetooth input as a short report with no IMU,
-    // touchpad, battery, or mute fields. Keep it as input-only in v1.
-    state->left_stick_x = bytes[kBluetoothShortLeftStickXOffset];
-    state->left_stick_y = bytes[kBluetoothShortLeftStickYOffset];
-    state->right_stick_x = bytes[kBluetoothShortRightStickXOffset];
-    state->right_stick_y = bytes[kBluetoothShortRightStickYOffset];
-    parse_standard_buttons(bytes[kBluetoothShortButton0Offset], bytes[kBluetoothShortButton1Offset],
-                           bytes[kBluetoothShortButton2Offset], state, false);
-    state->left_trigger = bytes[kBluetoothShortLeftTriggerOffset];
-    state->right_trigger = bytes[kBluetoothShortRightTriggerOffset];
-    state->raw_report_size = static_cast<uint32_t>(std::min<size_t>(size, DS5_RAW_REPORT_MAX));
-    std::memcpy(state->raw_report, bytes, state->raw_report_size);
-    return DS5_OK;
+  ds5_state_init(state);
+  state->transport = transport;
+  if (simple) {
+    parse_bluetooth_short(bytes, state);
+  } else {
+    parse_extended(bytes + (usb ? 1u : 2u), state);
   }
-
-  if (size < kExtendedReportMinSize) {
-    return DS5_E_INVALID_ARGUMENT;
-  }
-
-  size_t offset = 0u;
-  if (bytes[0] == kShortInputReportId || bytes[0] == kBluetoothExtendedInputReportId) {
-    offset = kReportIdSize;
-  }
-  if (size < offset + kPayloadMinSize) {
-    return DS5_E_INVALID_ARGUMENT;
-  }
-
-  state->left_stick_x = bytes[offset + kLeftStickXOffset];
-  state->left_stick_y = bytes[offset + kLeftStickYOffset];
-  state->right_stick_x = bytes[offset + kRightStickXOffset];
-  state->right_stick_y = bytes[offset + kRightStickYOffset];
-  state->left_trigger = bytes[offset + kLeftTriggerOffset];
-  state->right_trigger = bytes[offset + kRightTriggerOffset];
-
-  uint8_t b2 = 0u;
-  if (size > offset + kButton2Offset) {
-    b2 = bytes[offset + kButton2Offset];
-  }
-  parse_standard_buttons(bytes[offset + kButton0Offset], bytes[offset + kButton1Offset], b2, state, true);
-
-  if (size > offset + kBatteryOffset) {
-    state->battery_percent = bytes[offset + kBatteryOffset];
-  }
-
-  // Extended reports store four reserved/status bytes after the button block.
-  // IMU samples start at payload offset 15 and are packed as six little-endian i16 values.
-  const size_t imu_offset = offset + kImuOffset;
-  if (size >= imu_offset + kImuBytes) {
-    state->gyro_x = read_i16_le(bytes + imu_offset + 0u);
-    state->gyro_y = read_i16_le(bytes + imu_offset + 2u);
-    state->gyro_z = read_i16_le(bytes + imu_offset + 4u);
-    state->accel_x = read_i16_le(bytes + imu_offset + 6u);
-    state->accel_y = read_i16_le(bytes + imu_offset + 8u);
-    state->accel_z = read_i16_le(bytes + imu_offset + 10u);
-  }
-
-  if (size >= offset + kTouchBytesRequired) {
-    parse_touch_point(bytes + offset + kFirstTouchOffset, &state->touch[0]);
-    parse_touch_point(bytes + offset + kSecondTouchOffset, &state->touch[1]);
-  }
-
-  state->raw_report_size = static_cast<uint32_t>(std::min<size_t>(size, DS5_RAW_REPORT_MAX));
-  std::memcpy(state->raw_report, bytes, state->raw_report_size);
+  state->raw_report_size = static_cast<uint32_t>(size);
+  std::memcpy(state->raw_report, bytes, size);
   return DS5_OK;
 }
