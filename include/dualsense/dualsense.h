@@ -346,6 +346,12 @@ DS5_API ds5_result ds5_play_speaker_pcm_async(ds5_device* device, const int16_t*
 DS5_API ds5_result ds5_speaker_status(ds5_device* device, uint32_t* playing);
 /* Cancels asynchronous playback and waits for the worker to release its audio client. */
 DS5_API void ds5_stop_speaker(ds5_device* device);
+/* USB waveform haptics. Copies 48 kHz interleaved signed PCM16 (left, right).
+   Each frame contains two samples. A four-channel Windows mix is required.
+   Stop classic rumble first. Check status for asynchronous endpoint errors. */
+DS5_API ds5_result ds5_play_haptics_pcm_async(ds5_device* device, const int16_t* stereo, uint32_t frame_count);
+DS5_API ds5_result ds5_haptics_status(ds5_device* device, uint32_t* playing);
+DS5_API void ds5_stop_haptics(ds5_device* device);
 /* Starts background capture from an explicit endpoint id, or default capture endpoint when NULL/empty. */
 DS5_API ds5_result ds5_audio_capture_start(ds5_context* context, const char* endpoint_id, const ds5_audio_format* preferred_format, ds5_audio_capture_callback callback, void* user_data, ds5_audio_capture** capture);
 /* Stops capture, joins the worker thread, and frees the capture handle. NULL is allowed. */

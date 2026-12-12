@@ -510,7 +510,7 @@ static void test_usb_independent_trigger_writes() {
   receive(8);
   assert(packet[22] == 5 && packet[11] == 0);
   assert(ds5_set_lightbar(&device, 0, 0, 0) == DS5_OK);
-  receive(3, 0x15);
+  receive(0, 0x15);
 }
 
 static void test_usb_trigger_validation() {
@@ -599,6 +599,33 @@ static void test_touchpad_parser_decodes_two_fingers() {
   report[37] |= 0x80;
   assert(ds5_internal_parse_input_report(report, sizeof(report), DS5_TRANSPORT_USB, &state) == DS5_OK);
   assert(state.touch[0].active && !state.touch[1].active);
+}
+
+static void test_waveform_haptics() {
+  const int16_t stereo[]{-32768, 1, 20, 32767};
+  int16_t quad[8]{};
+  ds5_fill_controller_pcm(ds5_audio_target::haptics, stereo, 2, quad);
+  const int16_t expected[]{0, 0, -32768, 1, 0, 0, 20, 32767};
+  assert(std::memcmp(quad, expected, sizeof(quad)) == 0);
+  ds5_fill_controller_pcm(ds5_audio_target::speaker, stereo, 2, quad);
+  const int16_t speaker[]{0, -32768, 0, 0, 0, 1, 0, 0};
+  assert(std::memcmp(quad, speaker, sizeof(quad)) == 0);
+  ds5_device device{};
+  DualSense::Controller::Haptics haptics(&device);
+  assert(!haptics.playing());
+  assert(ds5_play_haptics_pcm_async(&device, stereo, 2) == DS5_E_UNSUPPORTED_TRANSPORT);
+  device.info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_play_haptics_pcm_async(&device, nullptr, 2) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_play_haptics_pcm_async(&device, stereo, UINT32_MAX) == DS5_E_INVALID_ARGUMENT);
+  device.output.right_rumble = 1;
+  assert(ds5_play_haptics_pcm_async(&device, stereo, 2) == DS5_E_AUDIO);
+  device.output.right_rumble = 0;
+  device.haptics.running = true;
+  assert(ds5_set_rumble(&device, 1, 0) == DS5_E_AUDIO);
+  device.haptics.running = false;
+  haptics.playAsync(stereo, 2);
+  haptics.stop();
+  ds5_stop_haptics(nullptr);
 }
 
 static void test_async_speaker() {
@@ -1145,6 +1172,7 @@ int main() {
     run_test("usb_gyro_calibration", test_usb_gyro_calibration);
     run_test("normalized_touch_coordinates", test_normalized_touch_coordinates);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);
+    run_test("waveform_haptics", test_waveform_haptics);
     run_test("async_speaker", test_async_speaker);
     run_test("speaker_route_and_input_validation", test_speaker_route_and_input_validation);
     run_test("ship_controls_map_dualsense_state_and_move_forward", test_ship_controls_map_dualsense_state_and_move_forward);

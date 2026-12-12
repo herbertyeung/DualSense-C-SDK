@@ -125,7 +125,10 @@ ds5_internal_output_report ds5_internal_build_usb_output_report(
     return report;
   }
 
-  report.bytes[kValidFlag0Offset] = kValidFlag0CompatibleVibration | kValidFlag0HapticsSelect;
+  // Keeping either rumble bit set silences audio-driven haptics.
+  if (state->left_rumble || state->right_rumble) {
+    report.bytes[kValidFlag0Offset] = kValidFlag0CompatibleVibration | kValidFlag0HapticsSelect;
+  }
   report.bytes[kValidFlag1Offset] = kValidFlag1MicLed | kValidFlag1Lightbar | kValidFlag1PlayerLeds;
   report.bytes[kRightRumbleOffset] = state->right_rumble;
   report.bytes[kLeftRumbleOffset] = state->left_rumble;

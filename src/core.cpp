@@ -214,6 +214,7 @@ void ds5_close(ds5_device* device) {
     return;
   }
   ds5_stop_speaker(device);
+  ds5_stop_haptics(device);
   {
     std::lock_guard<std::mutex> lock(device->input_mutex);
     if (device->input_read_pending) {

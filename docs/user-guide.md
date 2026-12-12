@@ -81,7 +81,8 @@ The C++ wrapper is declared in `include/dualsense/dualsense.hpp`.
 - `DualSense::Controller` owns `ds5_device`.
 - `DualSense::Error` is thrown when a wrapped C call fails.
 - `DualSense::runtimeVersion()` and `DualSense::runtimeVersionString()` expose runtime SDK version details.
-- `Controller::haptics()` exposes `rumble` and `pattern`.
+- `Controller::haptics()` exposes `rumble` and `pattern` for classic vibration. For USB waveform haptics, call `controller.haptics().playAsync(stereo, frames)`, then `playing()` or `stop()` on the same helper. Each frame is a left/right pair of signed 16-bit samples at 48 kHz. The SDK copies the clip. Stop rumble first with `rumble(0, 0)`. Speaker playback can run independently.
+- C equivalents are `ds5_play_haptics_pcm_async`, `ds5_haptics_status` and `ds5_stop_haptics`. Check status even after a successful start. Windows must expose four channels at 48 kHz on this controller, otherwise status returns `DS5_E_DEVICE_CAPABILITY`. Feedback reset also stops waveform haptics.
 - `Controller::triggers()` exposes `setEffect`, `setResistance`, and `off`.
 - The wrapper also exposes lightbar, player LEDs, mic LED, raw output, capabilities, capability checks, state polling, audio endpoint enumeration/playback, capture lifetime, and feedback reset helpers.
 
@@ -344,7 +345,8 @@ C++ 封装声明在 `include/dualsense/dualsense.hpp`。
 - `DualSense::Controller` 持有 `ds5_device`。
 - 被封装的 C 调用失败时抛出 `DualSense::Error`。
 - `DualSense::runtimeVersion()` 和 `DualSense::runtimeVersionString()` 暴露运行时 SDK 版本。
-- `Controller::haptics()` 提供 `rumble` 和 `pattern`。
+- `Controller::haptics()` 的 `rumble` 和 `pattern` 控制普通震动。USB 波形触觉用 `controller.haptics().playAsync(stereo, frames)`，通过同一对象的 `playing()` 和 `stop()` 查询、停止。每帧包含左、右两个有符号 16 位采样值，采样率 48 kHz。SDK 会复制数据。请先用 `rumble(0, 0)` 停止普通震动。扬声器可独立播放。
+- 对应 C 接口为 `ds5_play_haptics_pcm_async`、`ds5_haptics_status`、`ds5_stop_haptics`。启动成功后仍要查询状态。如果 Windows 没有为这只手柄提供 48 kHz 四声道格式，状态会返回 `DS5_E_DEVICE_CAPABILITY`。重置反馈也会停止波形触觉。
 - `Controller::triggers()` 提供 `setEffect`、`setResistance` 和 `off`。
 - 这层封装还提供光条、玩家灯、麦克风灯、raw output、能力查询、能力检查、状态轮询、音频 endpoint 枚举/播放、采集生命周期和反馈复位辅助函数。
 

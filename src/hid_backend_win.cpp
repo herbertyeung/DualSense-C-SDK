@@ -391,6 +391,10 @@ ds5_result ds5_set_mic_led(ds5_device* device, ds5_mic_led mode) {
 ds5_result ds5_set_rumble(ds5_device* device, uint8_t left, uint8_t right) {
   if (!device) return DS5_E_INVALID_ARGUMENT;
   std::lock_guard<std::mutex> lock(device->mutex);
+  if ((left || right) && device->haptics.running) {
+    ds5_set_last_error_message("Stop waveform haptics before starting classic rumble");
+    return DS5_E_AUDIO;
+  }
   device->output.left_rumble = left;
   device->output.right_rumble = right;
   return ds5_write_current_output(device);
@@ -440,6 +444,7 @@ ds5_result ds5_reset_feedback(ds5_device* device) {
     ds5_set_last_error_message("ds5_reset_feedback received invalid arguments");
     return DS5_E_INVALID_ARGUMENT;
   }
+  ds5_stop_haptics(device);
   std::lock_guard<std::mutex> lock(device->mutex);
   device->output.left_rumble = 0;
   device->output.right_rumble = 0;

@@ -254,6 +254,15 @@ class Controller {
    public:
     explicit Haptics(ds5_device* device) : device_(device) {}
     void rumble(uint8_t left, uint8_t right) const { throwIfFailed(ds5_set_rumble(device_, left, right)); }
+    void playAsync(const int16_t* stereo, uint32_t frameCount) const {
+      throwIfFailed(ds5_play_haptics_pcm_async(device_, stereo, frameCount));
+    }
+    bool playing() const {
+      uint32_t active = 0;
+      throwIfFailed(ds5_haptics_status(device_, &active));
+      return active != 0;
+    }
+    void stop() const { ds5_stop_haptics(device_); }
     void pattern(uint8_t left, uint8_t right, uint32_t duration_ms) const { throwIfFailed(ds5_set_haptic_pattern(device_, left, right, duration_ms)); }
    private:
     ds5_device* device_;

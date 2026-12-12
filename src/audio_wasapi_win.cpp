@@ -333,7 +333,7 @@ ds5_result ds5_audio_enumerate_endpoints(ds5_context* context, ds5_audio_endpoin
 }
 
 static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint32_t bytes,
-                           const ds5_audio_format* format, const std::atomic<bool>* cancel) {
+                           const ds5_audio_format* format, const std::atomic<bool>* cancel, bool require_quad = false) {
   if (!pcm || bytes == 0u) {
     ds5_set_last_error_message("ds5_audio_play_pcm requires PCM data");
     return DS5_E_INVALID_ARGUMENT;
@@ -370,6 +370,11 @@ static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint3
     return DS5_E_AUDIO;
   }
 
+  if (require_quad && (mix_wave_ptr->nChannels != 4 || mix_wave_ptr->nSamplesPerSec != 48000)) {
+    CoTaskMemFree(mix_wave_ptr);
+    ds5_set_last_error_message("Waveform haptics require a four-channel 48 kHz USB audio endpoint");
+    return DS5_E_DEVICE_CAPABILITY;
+  }
   WAVEFORMATEX* wave_to_use = &requested_wave;
   WAVEFORMATEX* closest = nullptr;
   HRESULT support = audio_client->IsFormatSupported(AUDCLNT_SHAREMODE_SHARED, &requested_wave, &closest);
@@ -378,7 +383,7 @@ static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint3
   const void* playback_pcm = pcm;
   uint32_t playback_bytes = bytes;
 
-  if (support != S_OK) {
+  if (require_quad || support != S_OK) {
     converted = convert_s16_pcm_to_mix(pcm, bytes, format, mix_wave_ptr);
     if (converted.empty()) {
       CoTaskMemFree(mix_wave_ptr);
@@ -482,34 +487,44 @@ ds5_result ds5_audio_play_pcm(ds5_context*, const char* id, const void* pcm, uin
   return play_pcm(id, pcm, bytes, format, nullptr);
 }
 
-static ds5_result validate_speaker(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
-  if (!device || !mono || !sample_count || sample_count > UINT32_MAX / (4u * sizeof(float))) {
-    ds5_set_last_error_message("Speaker playback requires a device and mono PCM samples");
+static ds5_result validate_clip(ds5_device* device, const int16_t* samples, uint32_t frames) {
+  if (!device || !samples || !frames || frames > UINT32_MAX / (4u * sizeof(float))) {
+    ds5_set_last_error_message("Controller playback requires a device and a valid PCM buffer");
     return DS5_E_INVALID_ARGUMENT;
   }
   if (device->info.transport != DS5_TRANSPORT_USB) {
-    ds5_set_last_error_message("Internal speaker playback requires a USB controller");
+    ds5_set_last_error_message("Controller playback requires USB");
     return DS5_E_UNSUPPORTED_TRANSPORT;
   }
   return DS5_OK;
 }
 
-static ds5_result play_speaker(ds5_device* device, const int16_t* mono, uint32_t sample_count,
-                               const std::atomic<bool>* cancel) {
+void ds5_fill_controller_pcm(ds5_audio_target target, const int16_t* samples, uint32_t frames, int16_t* quad) {
+  const bool haptics = target == ds5_audio_target::haptics;
+  for (uint32_t frame = 0; frame < frames; ++frame) {
+    quad[4 * frame] = 0;
+    quad[4 * frame + 1] = haptics ? 0 : samples[frame];
+    quad[4 * frame + 2] = haptics ? samples[2 * frame] : 0;
+    quad[4 * frame + 3] = haptics ? samples[2 * frame + 1] : 0;
+  }
+}
+
+static ds5_result play_controller_pcm(ds5_device* device, ds5_audio_target target, const int16_t* samples,
+                                      uint32_t frame_count, const std::atomic<bool>* cancel) {
   if (cancel && cancel->load()) return DS5_OK;
   ComInit com;
   if (FAILED(com.hr())) {
-    ds5_set_last_error_message("Failed to initialize COM for controller speaker playback");
+    ds5_set_last_error_message("Failed to initialize COM for controller playback");
     return DS5_E_AUDIO;
   }
   std::string id;
   const auto lookup = find_speaker(device->info, id);
   if (lookup != DS5_OK) return lookup;
 
-  // Output path 3 sends the right channel to the speaker. Leave the two haptic channels silent.
-  std::vector<int16_t> frames(sample_count * 4u);
-  for (uint32_t index = 0; index < sample_count; ++index) frames[index * 4u + 1u] = mono[index];
-  const auto route = ds5_internal_build_speaker_report();
+  const bool haptics = target == ds5_audio_target::haptics;
+  std::vector<int16_t> frames(frame_count * 4u);
+  ds5_fill_controller_pcm(target, samples, frame_count, frames.data());
+  const auto route = haptics ? ds5_internal_build_usb_output_report(nullptr) : ds5_internal_build_speaker_report();
   {
     std::lock_guard<std::mutex> lock(device->mutex);
     if (cancel && cancel->load()) return DS5_OK;
@@ -518,16 +533,20 @@ static ds5_result play_speaker(ds5_device* device, const int16_t* mono, uint32_t
   }
   ds5_audio_format format{};
   ds5_audio_format_init(&format, 48000, 4, 16);
-  return play_pcm(id.c_str(), frames.data(), static_cast<uint32_t>(frames.size() * sizeof(int16_t)), &format, cancel);
+  return play_pcm(id.c_str(), frames.data(), static_cast<uint32_t>(frames.size() * sizeof(int16_t)), &format, cancel, haptics);
 }
 
 ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
-  const auto result = validate_speaker(device, mono, sample_count);
+  const auto result = validate_clip(device, mono, sample_count);
   if (result != DS5_OK) return result;
-  return play_speaker(device, mono, sample_count, nullptr);
+  return play_controller_pcm(device, ds5_audio_target::speaker, mono, sample_count, nullptr);
 }
 
-static ds5_result start_playback(ds5_playback& clip, ds5_device* device, const int16_t* samples, uint32_t count) {
+static ds5_result start_playback(ds5_device* device, ds5_audio_target target, const int16_t* samples, uint32_t count) {
+  const auto valid = validate_clip(device, samples, count);
+  if (valid != DS5_OK) return valid;
+  const bool haptics = target == ds5_audio_target::haptics;
+  auto& clip = haptics ? device->haptics : device->speaker;
   std::lock_guard<std::mutex> lock(clip.mutex);
   if (clip.running) {
     ds5_set_last_error_message("Playback already active. Stop it before starting another clip");
@@ -535,14 +554,21 @@ static ds5_result start_playback(ds5_playback& clip, ds5_device* device, const i
   }
   if (clip.worker.joinable()) clip.worker.join();
   clip.cancel = false;
-  clip.running = true;
+  {
+    std::lock_guard<std::mutex> output_lock(device->mutex);
+    if (haptics && (device->output.left_rumble || device->output.right_rumble)) {
+      ds5_set_last_error_message("Stop classic rumble before starting waveform haptics");
+      return DS5_E_AUDIO;
+    }
+    clip.running = true;
+  }
   clip.error.clear();
   clip.result = DS5_OK;
   try {
-    std::vector<int16_t> copy(samples, samples + count);
-    clip.worker = std::thread([&clip, device, count, pcm = std::move(copy)] {
+    std::vector<int16_t> copy(samples, samples + count * (haptics ? 2u : 1u));
+    clip.worker = std::thread([&clip, device, target, count, pcm = std::move(copy)] {
       try {
-        clip.result = play_speaker(device, pcm.data(), count, &clip.cancel);
+        clip.result = play_controller_pcm(device, target, pcm.data(), count, &clip.cancel);
         if (clip.result != DS5_OK) clip.error = ds5_get_last_error();
       } catch (...) {
         clip.result = DS5_E_AUDIO;
@@ -559,17 +585,19 @@ static ds5_result start_playback(ds5_playback& clip, ds5_device* device, const i
 }
 
 ds5_result ds5_play_speaker_pcm_async(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
-  const auto result = validate_speaker(device, mono, sample_count);
-  if (result != DS5_OK) return result;
-  return start_playback(device->speaker, device, mono, sample_count);
+  return start_playback(device, ds5_audio_target::speaker, mono, sample_count);
 }
 
-ds5_result ds5_speaker_status(ds5_device* device, uint32_t* playing) {
+ds5_result ds5_play_haptics_pcm_async(ds5_device* device, const int16_t* stereo, uint32_t frame_count) {
+  return start_playback(device, ds5_audio_target::haptics, stereo, frame_count);
+}
+
+static ds5_result playback_status(ds5_device* device, ds5_audio_target target, uint32_t* playing) {
   if (!device || !playing) {
-    ds5_set_last_error_message("Speaker status requires a device and playing output");
+    ds5_set_last_error_message("Playback status requires a device and playing output");
     return DS5_E_INVALID_ARGUMENT;
   }
-  auto& clip = device->speaker;
+  auto& clip = target == ds5_audio_target::haptics ? device->haptics : device->speaker;
   std::lock_guard<std::mutex> lock(clip.mutex);
   *playing = clip.running ? 1u : 0u;
   if (*playing) return DS5_OK;
@@ -577,12 +605,26 @@ ds5_result ds5_speaker_status(ds5_device* device, uint32_t* playing) {
   return clip.result;
 }
 
-void ds5_stop_speaker(ds5_device* device) {
-  if (!device) return;
-  auto& clip = device->speaker;
+ds5_result ds5_speaker_status(ds5_device* device, uint32_t* playing) {
+  return playback_status(device, ds5_audio_target::speaker, playing);
+}
+
+ds5_result ds5_haptics_status(ds5_device* device, uint32_t* playing) {
+  return playback_status(device, ds5_audio_target::haptics, playing);
+}
+
+static void stop_playback(ds5_playback& clip) {
   std::lock_guard<std::mutex> lock(clip.mutex);
   clip.cancel = true;
   if (clip.worker.joinable()) clip.worker.join();
+}
+
+void ds5_stop_speaker(ds5_device* device) {
+  if (device) stop_playback(device->speaker);
+}
+
+void ds5_stop_haptics(ds5_device* device) {
+  if (device) stop_playback(device->haptics);
 }
 
 ds5_result ds5_audio_capture_start(ds5_context* context, const char* endpoint_id_value, const ds5_audio_format* preferred_format,
