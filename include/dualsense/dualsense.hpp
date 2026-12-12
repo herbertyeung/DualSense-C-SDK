@@ -337,6 +337,15 @@ class Controller {
   void playSpeaker(const int16_t* mono, uint32_t sampleCount) const {
     throwIfFailed(ds5_play_speaker_pcm(device_, mono, sampleCount));
   }
+  void playSpeakerAsync(const int16_t* mono, uint32_t sampleCount) const {
+    throwIfFailed(ds5_play_speaker_pcm_async(device_, mono, sampleCount));
+  }
+  bool speakerPlaying() const {
+    uint32_t playing = 0;
+    throwIfFailed(ds5_speaker_status(device_, &playing));
+    return playing != 0;
+  }
+  void stopSpeaker() const { ds5_stop_speaker(device_); }
   Haptics haptics() const { return Haptics(device_); }
   Triggers triggers() const { return Triggers(device_); }
   void setPlayerLeds(uint8_t mask) const {

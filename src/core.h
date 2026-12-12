@@ -13,6 +13,7 @@
 #include <atomic>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include <dualsense/dualsense.h>
 
@@ -24,11 +25,21 @@ struct ds5_context {
   std::mutex mutex;
 };
 
+struct ds5_playback {
+  std::mutex mutex;
+  std::thread worker;
+  std::atomic<bool> cancel{false};
+  std::atomic<bool> running{false};
+  ds5_result result = DS5_OK;
+  std::string error;
+};
+
 struct ds5_device {
   ds5_context* context = nullptr;
   HANDLE handle = INVALID_HANDLE_VALUE;
   ds5_device_info info{};
   ds5_output_state output{};
+  ds5_playback speaker;
   std::mutex mutex;
   std::mutex input_mutex;
   std::mutex calibration_mutex;

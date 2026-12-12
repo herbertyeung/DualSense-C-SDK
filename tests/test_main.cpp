@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstring>
 #include <exception>
 #include <iostream>
@@ -600,6 +601,30 @@ static void test_touchpad_parser_decodes_two_fingers() {
   assert(state.touch[0].active && !state.touch[1].active);
 }
 
+static void test_async_speaker() {
+  std::unique_ptr<ds5_device, decltype(&ds5_close)> device(new ds5_device, ds5_close);
+  uint32_t playing = 1;
+  int16_t sample = 10;
+  assert(ds5_speaker_status(nullptr, &playing) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_speaker_status(device.get(), nullptr) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_speaker_status(device.get(), &playing) == DS5_OK && !playing);
+  assert(ds5_play_speaker_pcm_async(device.get(), &sample, 0) == DS5_E_INVALID_ARGUMENT);
+  device->info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_play_speaker_pcm_async(device.get(), &sample, 1) == DS5_OK);
+  ds5_result status = DS5_OK;
+  for (int i = 0; i < 200; ++i) {
+    status = ds5_speaker_status(device.get(), &playing);
+    if (!playing) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  assert(!playing && status == DS5_E_NOT_FOUND && *ds5_get_last_error());
+  assert(ds5_play_speaker_pcm_async(device.get(), &sample, 1) == DS5_OK);
+  ds5_stop_speaker(device.get());
+  ds5_stop_speaker(device.get());
+  ds5_stop_speaker(nullptr);
+  assert(ds5_play_speaker_pcm_async(device.get(), &sample, 1) == DS5_OK);
+}
+
 static void test_speaker_route_and_input_validation() {
   const auto report = ds5_internal_build_speaker_report();
   assert(report.size == 48u && report.bytes[0] == 2);
@@ -1120,6 +1145,7 @@ int main() {
     run_test("usb_gyro_calibration", test_usb_gyro_calibration);
     run_test("normalized_touch_coordinates", test_normalized_touch_coordinates);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);
+    run_test("async_speaker", test_async_speaker);
     run_test("speaker_route_and_input_validation", test_speaker_route_and_input_validation);
     run_test("ship_controls_map_dualsense_state_and_move_forward", test_ship_controls_map_dualsense_state_and_move_forward);
     run_test("left_stick_right_strafes_ship_without_yawing", test_left_stick_right_strafes_ship_without_yawing);

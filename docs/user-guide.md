@@ -100,7 +100,9 @@ With an open USB `controller`, use `controller.leftTrigger().resistance(0.3f)` o
 
 Pass the same USB snapshot to `controller.gyroDps(state)` and `controller.touchpad(state)`. The first gyro call reads factory calibration. Each active contact has an ID and normalized coordinates from the top left. C callers use `ds5_get_gyro_dps` and `ds5_touch_coordinates`.
 
-`controller.playSpeaker(samples, count)` and `ds5_play_speaker_pcm` take mono 48 kHz signed 16-bit PCM. Count samples, not bytes. Call from a worker thread because playback blocks. The SDK selects the matching USB speaker, routes audio away from the headphone jack and sets the controller's speaker level. Windows volume and mute remain unchanged.
+`controller.playSpeakerAsync(samples, count)` copies mono 48 kHz signed 16-bit PCM and returns after starting a worker. Count samples, not bytes. Check `speakerPlaying()` for completion or playback errors. Call `stopSpeaker()` before replacing an active clip. Closing the controller joins the worker. C equivalents are `ds5_play_speaker_pcm_async`, `ds5_speaker_status` and `ds5_stop_speaker`.
+
+`controller.playSpeaker(samples, count)` and `ds5_play_speaker_pcm` block until playback finishes. Both modes select the matching USB speaker, route audio away from the headphone jack and set the controller's speaker level. Windows volume and mute remain unchanged.
 
 ### Minimal C Example
 
@@ -361,7 +363,9 @@ SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样�
 
 同一帧可以同时传给 `controller.gyroDps(state)` 和 `controller.touchpad(state)`。首次读取角速度时会查询出厂校准数据，单位为度/秒。触点以左上角为原点，坐标范围为 0–1，使用前检查 `active`。对应的 C 接口为 `ds5_get_gyro_dps` 和 `ds5_touch_coordinates`。
 
-`controller.playSpeaker(samples, count)` 和 `ds5_play_speaker_pcm` 接收 48 kHz 单声道有符号 16 位 PCM，长度按采样点计。播放会等待音频结束，建议放在工作线程。SDK 匹配同一只 USB 手柄，将音频从耳机孔切到内置扬声器并设置手柄扬声器电平，保留 Windows 音量和静音设置。
+`controller.playSpeakerAsync(samples, count)` 复制 48 kHz 单声道有符号 16 位 PCM 并启动后台播放，长度按采样点计。用 `speakerPlaying()` 检查播放状态和错误，更换正在播放的片段前调用 `stopSpeaker()`。关闭手柄会等待后台线程退出。对应 C 接口为 `ds5_play_speaker_pcm_async`、`ds5_speaker_status` 和 `ds5_stop_speaker`。
+
+`controller.playSpeaker(samples, count)` 和 `ds5_play_speaker_pcm` 等待播放结束才返回。两种模式都匹配同一只 USB 手柄，将音频从耳机孔切到内置扬声器并设置手柄扬声器电平，保留 Windows 音量和静音设置。
 
 ### 最小 C 示例
 

@@ -332,8 +332,8 @@ ds5_result ds5_audio_enumerate_endpoints(ds5_context* context, ds5_audio_endpoin
   return DS5_OK;
 }
 
-ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id_value, const void* pcm, uint32_t bytes, const ds5_audio_format* format) {
-  (void)context;
+static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint32_t bytes,
+                           const ds5_audio_format* format, const std::atomic<bool>* cancel) {
   if (!pcm || bytes == 0u) {
     ds5_set_last_error_message("ds5_audio_play_pcm requires PCM data");
     return DS5_E_INVALID_ARGUMENT;
@@ -419,6 +419,10 @@ ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id_valu
     return DS5_E_INVALID_ARGUMENT;
   }
 
+  if (cancel && cancel->load()) {
+    CoTaskMemFree(mix_wave_ptr);
+    return DS5_OK;
+  }
   if (FAILED(audio_client->Start())) {
     CoTaskMemFree(mix_wave_ptr);
     ds5_set_last_error_message("Failed to start audio playback");
@@ -434,6 +438,7 @@ ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id_valu
   const auto expected_ms = (uint64_t{playback_bytes} / frame_bytes * 1000u) / wave_to_use->nSamplesPerSec;
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(expected_ms + 1000u);
   while (remaining > 0u) {
+    if (cancel && cancel->load()) return finish(DS5_OK, "");
     UINT32 padding = 0;
     if (FAILED(audio_client->GetCurrentPadding(&padding)) || padding > buffer_frames) {
       return finish(DS5_E_AUDIO, "Audio output became unavailable");
@@ -463,6 +468,7 @@ ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id_valu
   // Wait for the queued frames to drain before Stop(), otherwise short tones can
   // be discarded before the DualSense speaker makes an audible sound.
   while (std::chrono::steady_clock::now() < deadline) {
+    if (cancel && cancel->load()) return finish(DS5_OK, "");
     UINT32 padding = 0;
     if (FAILED(audio_client->GetCurrentPadding(&padding))) return finish(DS5_E_AUDIO, "Audio output disconnected");
     if (padding == 0u) return finish(DS5_OK, "");
@@ -471,7 +477,12 @@ ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id_valu
   return finish(DS5_E_TIMEOUT, "Audio output did not drain");
 }
 
-ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
+ds5_result ds5_audio_play_pcm(ds5_context*, const char* id, const void* pcm, uint32_t bytes,
+                              const ds5_audio_format* format) {
+  return play_pcm(id, pcm, bytes, format, nullptr);
+}
+
+static ds5_result validate_speaker(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
   if (!device || !mono || !sample_count || sample_count > UINT32_MAX / (4u * sizeof(float))) {
     ds5_set_last_error_message("Speaker playback requires a device and mono PCM samples");
     return DS5_E_INVALID_ARGUMENT;
@@ -480,6 +491,12 @@ ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_
     ds5_set_last_error_message("Internal speaker playback requires a USB controller");
     return DS5_E_UNSUPPORTED_TRANSPORT;
   }
+  return DS5_OK;
+}
+
+static ds5_result play_speaker(ds5_device* device, const int16_t* mono, uint32_t sample_count,
+                               const std::atomic<bool>* cancel) {
+  if (cancel && cancel->load()) return DS5_OK;
   ComInit com;
   if (FAILED(com.hr())) {
     ds5_set_last_error_message("Failed to initialize COM for controller speaker playback");
@@ -495,13 +512,77 @@ ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_
   const auto route = ds5_internal_build_speaker_report();
   {
     std::lock_guard<std::mutex> lock(device->mutex);
+    if (cancel && cancel->load()) return DS5_OK;
     const auto result = ds5_send_raw_output_report(device, route.bytes, route.size);
     if (result != DS5_OK) return result;
   }
   ds5_audio_format format{};
   ds5_audio_format_init(&format, 48000, 4, 16);
-  return ds5_audio_play_pcm(device->context, id.c_str(), frames.data(),
-                            static_cast<uint32_t>(frames.size() * sizeof(int16_t)), &format);
+  return play_pcm(id.c_str(), frames.data(), static_cast<uint32_t>(frames.size() * sizeof(int16_t)), &format, cancel);
+}
+
+ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
+  const auto result = validate_speaker(device, mono, sample_count);
+  if (result != DS5_OK) return result;
+  return play_speaker(device, mono, sample_count, nullptr);
+}
+
+static ds5_result start_playback(ds5_playback& clip, ds5_device* device, const int16_t* samples, uint32_t count) {
+  std::lock_guard<std::mutex> lock(clip.mutex);
+  if (clip.running) {
+    ds5_set_last_error_message("Playback already active. Stop it before starting another clip");
+    return DS5_E_AUDIO;
+  }
+  if (clip.worker.joinable()) clip.worker.join();
+  clip.cancel = false;
+  clip.running = true;
+  clip.error.clear();
+  clip.result = DS5_OK;
+  try {
+    std::vector<int16_t> copy(samples, samples + count);
+    clip.worker = std::thread([&clip, device, count, pcm = std::move(copy)] {
+      try {
+        clip.result = play_speaker(device, pcm.data(), count, &clip.cancel);
+        if (clip.result != DS5_OK) clip.error = ds5_get_last_error();
+      } catch (...) {
+        clip.result = DS5_E_AUDIO;
+      }
+      // Publish the result before status queries can read it or the next request can reuse it.
+      clip.running = false;
+    });
+  } catch (...) {
+    clip.running = false;
+    ds5_set_last_error_message("Cannot allocate audio samples or launch the playback thread");
+    return DS5_E_AUDIO;
+  }
+  return DS5_OK;
+}
+
+ds5_result ds5_play_speaker_pcm_async(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
+  const auto result = validate_speaker(device, mono, sample_count);
+  if (result != DS5_OK) return result;
+  return start_playback(device->speaker, device, mono, sample_count);
+}
+
+ds5_result ds5_speaker_status(ds5_device* device, uint32_t* playing) {
+  if (!device || !playing) {
+    ds5_set_last_error_message("Speaker status requires a device and playing output");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  auto& clip = device->speaker;
+  std::lock_guard<std::mutex> lock(clip.mutex);
+  *playing = clip.running ? 1u : 0u;
+  if (*playing) return DS5_OK;
+  if (clip.result != DS5_OK) ds5_set_last_error_message(clip.error.empty() ? "Audio playback failed" : clip.error);
+  return clip.result;
+}
+
+void ds5_stop_speaker(ds5_device* device) {
+  if (!device) return;
+  auto& clip = device->speaker;
+  std::lock_guard<std::mutex> lock(clip.mutex);
+  clip.cancel = true;
+  if (clip.worker.joinable()) clip.worker.join();
 }
 
 ds5_result ds5_audio_capture_start(ds5_context* context, const char* endpoint_id_value, const ds5_audio_format* preferred_format,
