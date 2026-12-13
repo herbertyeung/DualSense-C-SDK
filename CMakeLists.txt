@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(dualsense_sdk VERSION 0.4.0 LANGUAGES C CXX)
+project(dualsense_sdk VERSION 0.5.0 LANGUAGES C CXX)
 
 option(DS5_BUILD_SHARED "Build dualsense shared library" ON)
 option(DS5_BUILD_TESTS "Build dualsense tests" ON)
