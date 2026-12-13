@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.4.0
+
+- Repackaged the Windows x64 SDK and standalone USB demo from the 0.3.0 preview with matching 0.4.0 headers, runtime and CMake metadata. The C ABI and hardware features are unchanged.
+- Projects that request a specific CMake minor version should use `find_package(DualSense 0.4 CONFIG REQUIRED)` for this package.
+
 ## 0.3.0
 
 - Added bilingual Firefly Camp and Orbit Arcade demos with keyboard and mouse play on GitHub Pages and USB feedback through the Windows launcher.
