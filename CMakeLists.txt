@@ -12,6 +12,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
+set(DS5_PROTOCOL_SOURCES
+  src/protocol.cpp
+  src/report_parser.cpp
+  src/output_report.cpp
+)
+
+if(EMSCRIPTEN)
+  include(web/wasm.cmake)
+  return()
+endif()
+
 if(NOT WIN32)
   message(FATAL_ERROR "dualsense_sdk v1 targets Windows 10/11 only")
 endif()
@@ -21,8 +32,7 @@ add_library(dualsense_objects OBJECT
   src/core.cpp
   src/hid_backend_win.cpp
   src/audio_wasapi_win.cpp
-  src/report_parser.cpp
-  src/output_report.cpp
+  ${DS5_PROTOCOL_SOURCES}
 )
 target_include_directories(dualsense_objects
   PUBLIC
