@@ -58,5 +58,5 @@ The runtime version is available through:
 The installed CMake package also provides `DualSenseConfigVersion.cmake`, so consumers can request a compatible SDK version:
 
 ```cmake
-find_package(DualSense 0.3 CONFIG REQUIRED)
+find_package(DualSense 0.4 CONFIG REQUIRED)
 ```
