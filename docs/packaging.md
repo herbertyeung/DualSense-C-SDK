@@ -38,6 +38,16 @@ target_link_libraries(my_app PRIVATE DualSense::dualsense_static)
 
 When using the shared library target, make sure `dualsense.dll` is next to the executable or on `PATH`.
 
+## C# P/Invoke Sample
+
+The installed C# sample uses unsafe fixed buffers so its struct layout can match the native C ABI. Build it with:
+
+```powershell
+dotnet build C:\SDKs\DualSense\share\dualsense\samples\csharp_pinvoke_sample.csproj -c Release
+```
+
+When running the sample, make sure `dualsense.dll` is next to the executable or on `PATH`.
+
 ## Versioning
 
 The runtime version is available through:
@@ -45,8 +55,8 @@ The runtime version is available through:
 - `ds5_get_version`
 - `ds5_get_version_string`
 
-The installed CMake package also provides `dualsenseConfigVersion.cmake`, so consumers can request a compatible SDK version:
+The installed CMake package also provides `DualSenseConfigVersion.cmake`, so consumers can request a compatible SDK version:
 
 ```cmake
-find_package(DualSense 0.2 CONFIG REQUIRED)
+find_package(DualSense 0.3 CONFIG REQUIRED)
 ```

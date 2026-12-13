@@ -1,5 +1,7 @@
 # DualSense C SDK
 
+[MIT License](LICENSE)
+
 Windows USB-first C SDK for Sony PlayStation 5 DualSense controllers.
 
 This project provides a reusable C ABI, a small C++ RAII wrapper, diagnostic tools, samples, and a DirectX demo for exercising DualSense input, lightbar, player LEDs, microphone LED, rumble, adaptive triggers, controller audio endpoints, touchpad, and IMU data on Windows.

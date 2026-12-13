@@ -33,6 +33,16 @@ Expected result:
 - `find_package(DualSense CONFIG REQUIRED)` resolves from the install prefix.
 - The external consumer executable links against `DualSense::dualsense_static`.
 
+Build the installed C# P/Invoke sample:
+
+```powershell
+dotnet build C:\SDKs\DualSense\share\dualsense\samples\csharp_pinvoke_sample.csproj -c Release
+```
+
+Expected result:
+- The sample builds with unsafe fixed buffers enabled.
+- Generated `bin/` and `obj/` directories are not included in SDK installs.
+
 Windows note:
 - If Visual Studio configure fails with duplicate `Path` / `PATH`, rerun from a clean Developer Command Prompt or a child process with only one process-environment path key.
 - Use an absolute `CMAKE_PREFIX_PATH`; relative install prefixes are easy to resolve from the wrong working directory.

@@ -55,14 +55,14 @@ Estimated readiness:
 - CMake installs headers, targets, package config/version files, samples, and docs.
 - A release layout is defined: include/lib/bin/samples/docs.
 - No NuGet/vcpkg/FetchContent guidance.
-- C# sample is only init/shutdown; it is not a real binding example.
+- C# sample now covers enumeration, open/close, polling, nonblocking polling, and reset feedback, but it is still a sample rather than a supported binding package.
 - Changelog and known limitations exist; generated API reference and support policy are still missing.
 
 ## Development Plan
 
 ### Milestone 1: SDK Boundary Cleanup
 
-Status: mostly implemented on 2026-05-13. Runtime version helpers, result-code strings, public struct initializers, trigger builders, C++ wrapper coverage, public header comments, focused tests, version validation, and the `0.2.0` version bump have landed. Remaining work in this milestone is mostly around broader binding polish and deciding whether to add context-scoped error buffers.
+Status: mostly implemented on 2026-05-13. Runtime version helpers, result-code strings, public struct initializers, trigger builders, C++ wrapper coverage, public header comments, focused tests, version validation, and version bumps have landed. Remaining work in this milestone is mostly around broader binding polish and deciding whether to add context-scoped error buffers.
 
 Goal: make the public surface easier to consume without changing the core design.
 
@@ -147,7 +147,7 @@ Goal: make the library consumable without knowing this repo's internals.
   - `docs/`
 - Add a minimal installed-consumer sample project that uses `find_package(DualSense CONFIG REQUIRED)`. Status: implemented.
 - Add vcpkg or FetchContent instructions.
-- Expand C# P/Invoke sample into a real binding sample with structs, enums, SafeHandle-style ownership, enumeration, polling, and output.
+- Expand C# P/Invoke sample into a real binding sample with structs, enums, SafeHandle-style ownership, enumeration, polling, and output. Status: partially implemented as an unsafe sample project; a reusable binding package remains open.
 - Add a `CHANGELOG.md` and semantic versioning policy. Changelog exists; semantic versioning policy still needs more detail.
 
 Acceptance:

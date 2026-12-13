@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+## 0.3.0
+
 - Added installed CMake package files for `find_package(DualSense CONFIG REQUIRED)`.
 - Added an external CMake consumer example under `examples/cmake-consumer`.
-- Expanded the C# P/Invoke sample to enumerate, open, poll with timeout, and reset feedback.
+- Expanded the C# P/Invoke sample to enumerate, open, poll with timeout, try nonblocking polling, and reset feedback.
 - Added packaging and downstream consumption documentation.
 - Added a named-test harness and CTest labels for more actionable unit-test output.
 - Named core input/output report offsets and added focused protocol layout comments.

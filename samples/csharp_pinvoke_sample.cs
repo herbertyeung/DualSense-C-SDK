@@ -70,6 +70,7 @@ internal unsafe struct Ds5State
     public short accel_y;
     public short accel_z;
     public byte battery_percent;
+    private byte touch_padding;
     public fixed byte touch[12];
     public Ds5Transport transport;
     public uint raw_report_size;
@@ -172,6 +173,21 @@ public static class Program
                 else if (result == (int)Ds5Result.Timeout)
                 {
                     Console.WriteLine("No input report ready within 16ms");
+                }
+                else
+                {
+                    Console.Error.WriteLine(LastError());
+                    return 1;
+                }
+
+                result = DualSenseNative.ds5_try_poll_state(device, ref state);
+                if (result == (int)Ds5Result.Ok)
+                {
+                    Console.WriteLine($"try-poll buttons=0x{state.buttons:x8} L2={state.left_trigger} R2={state.right_trigger}");
+                }
+                else if (result == (int)Ds5Result.Timeout)
+                {
+                    Console.WriteLine("No input report ready immediately");
                 }
                 else
                 {
