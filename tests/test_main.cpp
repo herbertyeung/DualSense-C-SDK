@@ -580,8 +580,10 @@ static void test_usb_gestures() {
   assert(feed(start) == DS5_GESTURE_NONE && feed({}) == DS5_GESTURE_NONE);
   auto swipe = [&](uint16_t x, uint16_t y) {
     assert(feed(start) == DS5_GESTURE_NONE);
-    assert(feed({}, {1, 7, x, y}) == DS5_GESTURE_NONE);
-    return feed({});
+    const auto event = feed({}, {1, 7, x, y});
+    const auto release = feed({});
+    assert(event == DS5_GESTURE_NONE || release == DS5_GESTURE_NONE);
+    return event == DS5_GESTURE_NONE ? release : event;
   };
   assert(swipe(560, 500) == DS5_GESTURE_SWIPE_LEFT);
   assert(swipe(1040, 500) == DS5_GESTURE_SWIPE_RIGHT);
@@ -600,6 +602,28 @@ static void test_usb_gestures() {
   assert(ds5_get_gesture(&device, &state, nullptr) == DS5_E_INVALID_ARGUMENT);
   state.transport = DS5_TRANSPORT_BLUETOOTH;
   assert(ds5_get_gesture(&device, &state, &event) == DS5_E_UNSUPPORTED_TRANSPORT);
+}
+
+static void test_usb_swipes_after_hold() {
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  uint32_t ticks = 0;
+  auto feed = [&](uint16_t x, uint16_t y) {
+    ticks += 150000;
+    auto state = parse_usb_contacts(ticks, {1, 2, x, y}, {});
+    ds5_gesture event{};
+    assert(ds5_get_gesture(&device, &state, &event) == DS5_OK);
+    return event;
+  };
+  for (int i = 0; i < 180; ++i) {
+    assert(feed(800, 500) == (i == 10 ? DS5_GESTURE_HOLD : DS5_GESTURE_NONE));
+  }
+  assert(feed(500, 500) == DS5_GESTURE_SWIPE_LEFT);
+  assert(feed(200, 500) == DS5_GESTURE_NONE);
+  assert(feed(439, 500) == DS5_GESTURE_NONE);
+  assert(feed(440, 500) == DS5_GESTURE_SWIPE_RIGHT);
+  assert(feed(440, 220) == DS5_GESTURE_SWIPE_UP);
+  assert(feed(440, 720) == DS5_GESTURE_SWIPE_DOWN);
 }
 
 static void test_usb_orientation() {
@@ -1301,6 +1325,7 @@ int main() {
     run_test("usb_trigger_validation", test_usb_trigger_validation);
     run_test("touchpad_parser_decodes_two_fingers", test_touchpad_parser_decodes_two_fingers);
     run_test("usb_gestures", test_usb_gestures);
+    run_test("usb_swipes_after_hold", test_usb_swipes_after_hold);
     run_test("usb_orientation", test_usb_orientation);
     run_test("usb_tilt_correction", test_usb_tilt_correction);
     run_test("usb_gyro_calibration", test_usb_gyro_calibration);

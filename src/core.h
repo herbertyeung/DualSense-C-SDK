@@ -49,7 +49,8 @@ struct ds5_touch_tracker {
   uint32_t ticks = 0;
   uint32_t start = 0;
   ds5_touch_point first{};
-  ds5_touch_point last{};
+  ds5_touch_point anchor{};
+  ds5_gesture previous = DS5_GESTURE_NONE;
 };
 
 struct ds5_device {

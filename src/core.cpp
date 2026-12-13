@@ -179,14 +179,21 @@ void ds5_reset_orientation(ds5_device* device) {
 }
 
 namespace {
-ds5_gesture release_gesture(const ds5_touch_tracker& touch, uint32_t elapsed) {
-  if (!touch.moved && elapsed <= 250 * ticks_per_ms) return DS5_GESTURE_TAP;
-  if (elapsed > 600 * ticks_per_ms) return DS5_GESTURE_NONE;
-  const int dx = touch.last.x - touch.first.x;
-  const int dy = touch.last.y - touch.first.y;
+ds5_gesture track_swipe(ds5_touch_tracker& touch, const ds5_touch_point& finger) {
+  const int dx = finger.x - touch.anchor.x;
+  const int dy = finger.y - touch.anchor.y;
+  const auto horizontal = dx < 0 ? DS5_GESTURE_SWIPE_LEFT : DS5_GESTURE_SWIPE_RIGHT;
+  const auto vertical = dy < 0 ? DS5_GESTURE_SWIPE_UP : DS5_GESTURE_SWIPE_DOWN;
+  const auto direction = std::abs(dx) > std::abs(dy) ? horizontal : vertical;
+  // Follow the leading edge so a reversal is measured from the turn, not the initial contact.
+  if (direction == touch.previous) {
+    touch.anchor = finger;
+    return DS5_GESTURE_NONE;
+  }
   if (std::max(std::abs(dx), std::abs(dy)) < 240) return DS5_GESTURE_NONE;
-  if (std::abs(dx) > std::abs(dy)) return dx < 0 ? DS5_GESTURE_SWIPE_LEFT : DS5_GESTURE_SWIPE_RIGHT;
-  return dy < 0 ? DS5_GESTURE_SWIPE_UP : DS5_GESTURE_SWIPE_DOWN;
+  touch.anchor = finger;
+  touch.previous = direction;
+  return direction;
 }
 
 ds5_gesture track_gesture(ds5_touch_tracker& touch, const ds5_touch_point* points, uint32_t ticks) {
@@ -201,14 +208,15 @@ ds5_gesture track_gesture(ds5_touch_tracker& touch, const ds5_touch_point* point
     touch.suppressed = true;
   }
   if (!finger.active) {
-    const auto event = touch.tracking && !touch.suppressed ? release_gesture(touch, elapsed) : DS5_GESTURE_NONE;
+    const bool tap = touch.tracking && !touch.suppressed && !touch.moved && elapsed <= 250 * ticks_per_ms;
     touch.tracking = touch.suppressed = false;
-    return event;
+    return tap ? DS5_GESTURE_TAP : DS5_GESTURE_NONE;
   }
   if (touch.suppressed) return DS5_GESTURE_NONE;
-  touch.last = finger;
   if (!touch.tracking) {
     touch.first = finger;
+    touch.anchor = finger;
+    touch.previous = DS5_GESTURE_NONE;
     touch.start = ticks;
     touch.tracking = true;
     touch.moved = false;
@@ -217,8 +225,10 @@ ds5_gesture track_gesture(ds5_touch_tracker& touch, const ds5_touch_point* point
   const int dx = finger.x - touch.first.x;
   const int dy = finger.y - touch.first.y;
   if (std::hypot(dx, dy) > 64) touch.moved = true;
-  if (!touch.moved && elapsed >= 500 * ticks_per_ms) {
-    touch.suppressed = true;
+  if (touch.moved) return track_swipe(touch, finger);
+  if (touch.previous == DS5_GESTURE_NONE && elapsed >= 500 * ticks_per_ms) {
+    touch.previous = DS5_GESTURE_HOLD;
+    touch.anchor = finger;
     return DS5_GESTURE_HOLD;
   }
   return DS5_GESTURE_NONE;

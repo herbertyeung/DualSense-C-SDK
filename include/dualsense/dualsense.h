@@ -322,7 +322,8 @@ typedef enum ds5_gesture {
   DS5_GESTURE_SWIPE_UP = 5,
   DS5_GESTURE_SWIPE_DOWN = 6
 } ds5_gesture;
-/* Feed each USB snapshot, including releases. Single-finger events fire once.
+/* Feed each USB snapshot, including releases. Swipes fire on crossing the
+   threshold and can change direction without lifting after a swipe or hold.
    A second finger cancels detection until both fingers lift. */
 DS5_API ds5_result ds5_get_gesture(ds5_device* device, const ds5_state* state, ds5_gesture* gesture);
 /* Returns 1 for an active contact, with normalized coordinates from the top left. Otherwise returns 0. */
