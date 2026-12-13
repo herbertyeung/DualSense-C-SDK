@@ -4,6 +4,19 @@
 
 Windows USB-first C SDK for Sony PlayStation 5 DualSense controllers.
 
+## Web demos · 在线试玩
+
+| [Play Firefly Camp · 萤火营地](https://herbertyeung.github.io/DualSense-C-SDK/) | [Play Orbit Arcade · 星环射击](https://herbertyeung.github.io/DualSense-C-SDK/#arcade) |
+| :---: | :---: |
+| [![Firefly Camp · 萤火营地](docs/images/firefly-camp.png)](https://herbertyeung.github.io/DualSense-C-SDK/) | [![Orbit Arcade · 星环射击](docs/images/orbit-arcade.png)](https://herbertyeung.github.io/DualSense-C-SDK/#arcade) |
+| Keep the fire burning to launch three lanterns. · 控制火候，放飞三盏天灯。 | Hit moving rings and build a combo. · 击中移动光环，挑战连击。 |
+
+Play with a keyboard and mouse on GitHub Pages. Press **M** to switch scenes, **H** for controls, or **EN / 中文** to change language. For adaptive triggers, haptics, motion, lights and controller audio, [run the Windows USB demo](#firefly-camp-and-orbit-arcade).
+
+网页版支持键鼠试玩。按 **M** 切换场景，按 **H** 查看操作，点击 **EN / 中文** 切换语言。体验自适应扳机、触觉、体感、灯光和手柄音频，请[在 Windows 上运行 USB 演示](#萤火营地与星环射击)。
+
+## SDK
+
 This project provides a reusable C ABI, a small C++ RAII wrapper, diagnostic tools, samples, and a DirectX demo for exercising DualSense input, lightbar, player LEDs, microphone LED, rumble, adaptive triggers, controller audio endpoints, touchpad, and IMU data on Windows.
 
 The SDK is currently a developer-preview release. The core USB paths are usable, but packaging, ABI policy, bindings, CI, and product-grade async I/O still need more hardening before a stable 1.0 release.
@@ -18,7 +31,7 @@ The SDK is currently a developer-preview release. The core USB paths are usable,
 - Library API: C ABI in `include/dualsense/dualsense.h`.
 - C++ convenience layer: `include/dualsense/dualsense.hpp`.
 - Diagnostics: `tools/dualsense_diag.cpp`.
-- Integrated demo: `tools/dualsense_ship_demo.cpp`.
+- Interactive demos include [Firefly Camp and Orbit Arcade](samples/camp/) in the browser and the [DirectX ship](tools/dualsense_ship_demo.cpp).
 
 ### Features
 
@@ -49,6 +62,23 @@ Run the main output API test:
 ```powershell
 .\build-vs2026\Debug\dualsense_diag.exe --test
 ```
+
+### Firefly Camp and Orbit Arcade
+
+Connect one DualSense by USB. With the default samples enabled, run the following after configuring the build above.
+
+```powershell
+cmake --build build-vs2026 --config Release --target dualsense_camp
+.\build-vs2026\Release\dualsense_camp.exe
+```
+
+The Windows executable embeds the page and opens it on a random loopback port. Use `--no-browser` to open the printed address yourself. Close the tab to end feedback and let the program exit after 60 seconds, or press Ctrl+C in its console. Open [index.html](samples/camp/index.html) directly for keyboard and mouse play without the SDK.
+
+Hold the heat inside each gold band to release three lanterns. R2 fans the fire, L2 brings rain, × adds wood and ○ splashes water. Press Options or H for gestures, motion and feedback settings. R1 plays a chime. The microphone starts **off**. Confirm in the page to use the controller microphone. The SDK processes audio in memory and only sends a level to the page. Gentle breaths feed the fire, sustained strong ones put it out. Noise can also move the meter. Hold F to simulate a strong gust.
+
+Select **Arcade** or press Create / M to switch scenes. The **EN / 中文** button switches language in both demos. Entering the arcade turns off microphone capture.
+
+Aim with a stick, the touchpad or the mouse. Hold L2 for fine control and tilt adjustment. Fire with R2, Space or the mouse. Use L1 / R1 or keys 1–3 to switch between Single (cyan), Burst (purple, three shots) and Full auto (orange, hold to fire). Release the trigger after switching. Hit another ring within two seconds for a multiplier up to 9×.
 
 ### Use From Another CMake Project
 
@@ -98,7 +128,7 @@ See `docs/productization-plan.md` for the detailed assessment. Short version: th
 - C API：`include/dualsense/dualsense.h`。
 - C++ 封装：`include/dualsense/dualsense.hpp`。
 - 诊断工具：`tools/dualsense_diag.cpp`。
-- 集成演示：`tools/dualsense_ship_demo.cpp`。
+- 交互演示包括网页版[萤火营地与星环射击](samples/camp/)和 [DirectX 飞船](tools/dualsense_ship_demo.cpp)。
 
 ### 已支持能力
 
@@ -129,6 +159,25 @@ ctest --test-dir build-vs2026 -C Debug --output-on-failure
 ```powershell
 .\build-vs2026\Debug\dualsense_diag.exe --test
 ```
+
+### 萤火营地与星环射击
+
+用 USB 连接一只 DualSense。按上面的命令配置项目，保留默认开启的示例选项，再运行以下命令。
+
+```powershell
+cmake --build build-vs2026 --config Release --target dualsense_camp
+.\build-vs2026\Release\dualsense_camp.exe
+```
+
+程序内置网页，启动时会在本机随机端口打开浏览器。加 `--no-browser` 可手动打开控制台显示的网址。关闭网页后手柄反馈停止，程序空闲 60 秒后退出。也可以在控制台按 Ctrl+C 退出。直接打开 [index.html](samples/camp/index.html) 可以用键鼠试玩。
+
+把热度依次保持在三段金色区间，放飞天灯。R2 鼓风，L2 降雨，× 添柴，○ 泼水。按 Options 或 H 查看手势、体感和反馈设置。按 R1 听风铃。
+
+麦克风默认关闭。在网页上确认开启后，SDK 仅在本机内存中分析手柄麦克风输入，传给页面的只有强度值。轻吹助燃，持续强吹能熄火，环境噪声也可能影响读数。按住 F 可以模拟强风。
+
+点击 **星环射击** 或按 Create / M 切换场景。两个演示共用 **EN / 中文** 语言开关。进入射击场会关闭麦克风。
+
+用摇杆、触摸板或鼠标瞄准。按住 L2 可减慢准星移动速度并倾斜手柄微调。按 R2、空格或鼠标左键发射。用 L1 / R1 或数字键 1–3 切换单发（青色）、三连发（紫色）、机枪（橙色，按住连射）。切换后先松开扳机再按。两秒内再次命中可叠加连击，最高 9 倍。
 
 ### 在其它 CMake 项目中使用
 

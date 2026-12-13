@@ -1,0 +1,7 @@
+101 RCDATA "@CAMP_DIR@/index.html"
+102 RCDATA "@CAMP_DIR@/camp.css"
+103 RCDATA "@CAMP_DIR@/game.js"
+104 RCDATA "@CAMP_DIR@/scene.js"
+105 RCDATA "@CAMP_DIR@/camp.js"
+106 RCDATA "@CAMP_DIR@/orbit.js"
+107 RCDATA "@CAMP_DIR@/interface.js"

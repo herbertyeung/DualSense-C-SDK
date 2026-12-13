@@ -78,6 +78,14 @@ if(DS5_BUILD_SAMPLES)
 
   add_executable(usb_events samples/usb_events.cpp)
   target_link_libraries(usb_events PRIVATE dualsense_static)
+
+  enable_language(RC)
+  set(CAMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/samples/camp")
+  configure_file(samples/camp/camp.rc.in "${CMAKE_CURRENT_BINARY_DIR}/camp.rc" @ONLY)
+  add_executable(dualsense_camp samples/camp/server.cpp samples/camp/controller.cpp
+                 "${CMAKE_CURRENT_BINARY_DIR}/camp.rc")
+  target_compile_definitions(dualsense_camp PRIVATE UNICODE _UNICODE)
+  target_link_libraries(dualsense_camp PRIVATE dualsense_static ws2_32 shell32 ole32)
 endif()
 
 if(DS5_BUILD_TESTS)
@@ -89,6 +97,13 @@ if(DS5_BUILD_TESTS)
   target_include_directories(dualsense_tests PRIVATE src include)
   target_link_libraries(dualsense_tests PRIVATE dualsense_static)
   add_test(NAME dualsense_tests COMMAND dualsense_tests)
+  add_executable(camp_tests tests/camp_test.cpp)
+  target_link_libraries(camp_tests PRIVATE dualsense_static)
+  add_test(NAME camp_tests COMMAND camp_tests)
+  find_program(DS5_NODE node)
+  if(DS5_NODE)
+    add_test(NAME camp_game COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/camp_game.test.js")
+  endif()
   set_tests_properties(dualsense_tests PROPERTIES
     LABELS "unit;sdk;parser;output;demo"
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
