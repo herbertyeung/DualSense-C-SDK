@@ -1,0 +1,86 @@
+:root{color-scheme:dark;--milk:#fff3d9;--gold:#ffd184;--sage:#a6eee2;--edge:clamp(24px,4.1vw,80px)}
+*{box-sizing:border-box}
+body{margin:0;background:#081420;color:var(--milk);font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}
+button{display:inline-flex;align-items:center;justify-content:center;gap:9px;font:inherit;cursor:pointer;transition:.2s;color:inherit;background:#0b1d2a99;border:1px solid #fff4dd35;border-radius:24px;height:44px;min-width:44px;padding:0 16px;touch-action:none}
+button:hover,button:focus-visible,button.active,.gold{background:var(--gold);color:#261a17;border-color:var(--gold)}
+button:focus-visible{outline:3px solid var(--sage);outline-offset:4px}
+button:active{transform:scale(.95)}
+svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px}
+canvas,.veil{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.veil{background:linear-gradient(#030d1eb3,transparent 22%,transparent 70%,#040e1b75 83%,#050c19f5),radial-gradient(ellipse at 50% 50%,transparent 53%,#07111e61);pointer-events:none}
+header,footer{position:fixed;display:flex;align-items:center;justify-content:space-between;left:var(--edge);right:var(--edge);pointer-events:none}
+header{top:4.6vh}
+nav,.brand,.row,#actions,.quest,.meters,#lanterns{display:flex;align-items:center}
+nav,#actions{gap:10px;pointer-events:auto}
+.brand{gap:13px;text-shadow:0 2px 12px #07111e}
+.brand svg{width:49px;height:55px;color:var(--gold);fill:#ffaf4128;stroke-width:1.45}
+h1,h2,p{margin:0}
+h1{font:700 32px/1.2 "STKaiti","KaiTi","SimSun",serif;letter-spacing:.14em}
+small{display:block;font:600 10px/1.5 "Segoe UI",sans-serif;color:var(--gold);letter-spacing:.33em}
+.brand small{margin-top:5px}
+#connection{border:0;background:transparent;font-size:14px;padding:0 9px}
+#connection:hover{color:var(--gold)}
+i{width:7px;height:7px;background:var(--gold);border-radius:50%;box-shadow:0 0 10px currentColor}
+.online i{background:var(--sage);color:var(--sage)}
+nav button:has(svg):not(#guide),#actions button:last-child,#close{padding:0;width:44px}
+[aria-pressed]{position:relative}
+[aria-pressed=false]::after{position:absolute;content:"";width:25px;height:2px;background:currentColor;transform:rotate(-47deg);box-shadow:0 1px #081420}
+[aria-pressed=true]{color:var(--gold);background:#573a24;border-color:#ffce82b3}
+#listen[aria-pressed=true]{color:var(--sage);background:#144643;border-color:#78dbca}
+#notice,#breath{position:fixed;left:50%;transform:translateX(-50%);background:#081626c9;border:1px solid #ffe0a636;border-radius:28px;padding:10px 20px;pointer-events:none;text-align:center}
+#notice{top:16%;opacity:0;transition:.22s;max-width:92vw}
+#notice.show{opacity:1}
+#breath{top:5%;font-size:13px;color:var(--sage)}
+meter{width:64px;margin-left:6px}
+footer{bottom:5.5vh;align-items:flex-end}
+.quest{gap:22px;text-shadow:0 2px 10px #050d17}
+#lanterns{gap:2px}
+#lanterns svg{color:#ffe6bf85;width:26px;height:34px}
+#lanterns .next{color:var(--gold);transform:translateY(-6px);filter:drop-shadow(0 0 9px #ff8326)}
+#lanterns .lit{fill:#ff9b36;color:#ffe597;filter:drop-shadow(0 0 11px #f47d29)}
+.quest small{letter-spacing:.2em;font-size:12px}
+.quest h2{font:600 26px/1.5 "Microsoft YaHei",sans-serif;margin:3px 0 13px;letter-spacing:.04em}
+.track{width:clamp(268px,23vw,410px);height:7px;position:relative;border-radius:4px;background:#e5eef84a}
+#zone,#heat,#needle{position:absolute;border-radius:3px}
+#heat{height:100%;background:linear-gradient(90deg,#fe5f31,#ffba53)}
+#zone{height:15px;top:-4px;background:#ffd17969;border:1px solid #ffda8f;box-shadow:0 0 14px #ff9d4a54}
+#needle{background:#fff4da;width:4px;top:-5px;height:17px;box-shadow:0 0 9px #ffd184}
+#task{font-size:14px;color:#e4dfd4;margin-top:11px;font-variant-numeric:tabular-nums}
+#actions button{background:#091827b8;border-color:#fff5db45;padding:0 15px;height:48px}
+#actions button.active,#actions button:hover{color:var(--gold);background:#61391d;border-color:#ffcb88}
+kbd{font:600 13px/22px "Segoe UI",sans-serif;min-width:26px;padding:0 3px;text-align:center;border:1px solid #fff3dc9c;border-radius:6px}
+kbd.cross,kbd.circle{font-size:23px;border-radius:50%;line-height:24px;color:#8fc9ff;border-color:currentColor}
+kbd.circle{color:#ff9887;font-size:20px}
+dialog{width:min(620px,94vw);max-height:90vh;padding:29px;border:1px solid #ffd59b42;background:linear-gradient(135deg,#172f3e,#0b1827);border-radius:22px;color:var(--milk);box-shadow:0 20px 100px #0008}
+dialog::backdrop{background:#03091086;backdrop-filter:blur(6px)}
+.row,.meters{justify-content:space-between}
+#close{font-size:24px}
+p{color:#c8d9de;margin:14px 0;line-height:1.75}
+.meters{gap:10px;color:var(--sage);font-size:13px;flex-wrap:wrap}
+#map{margin:16px 0;display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+#map div{padding:9px 0;border-bottom:1px solid #fff2;display:flex;justify-content:space-between;gap:5px;align-items:center;font-size:14px}
+#map strong{color:var(--gold);font-weight:500}
+label{margin-right:14px;cursor:pointer}input{accent-color:var(--gold)}
+@media(max-width:990px){
+#lanterns{display:none}#actions{gap:5px}#actions button{padding:0 9px;gap:6px;font-size:13px}
+#breath{top:14%}#notice{top:23%}
+}
+@media(max-width:750px){
+header{top:20px}.brand svg,#guide span,#connection span{display:none}
+nav{gap:5px}nav button,#guide,#connection,nav button:has(svg):not(#guide){padding:0;width:34px;height:34px;min-width:34px}
+#connection{min-width:12px;width:12px}
+h1{font-size:22px}.brand small{font-size:7px}footer{flex-direction:column;align-items:center;gap:18px;bottom:4vh}
+#actions{width:100%;justify-content:center}#actions button{padding:0 7px;height:40px;gap:4px}
+.quest{align-self:flex-start}#lanterns{display:flex}#lanterns svg{width:18px}
+.quest h2{font-size:20px;margin:0 0 7px}.track{width:56vw}
+#map{grid-template-columns:1fr}dialog{padding:19px}#task{font-size:12px}#notice,#breath{width:max-content}
+}
+@media(max-width:490px){
+#actions{gap:4px}#actions button{flex-direction:column;height:60px;flex:1;border-radius:16px;font-size:12px}
+#actions button:last-child{display:none}
+}
+@media(max-height:610px) and (min-width:620px){
+footer{bottom:12px;flex-direction:row;align-items:flex-end}header{top:12px}
+#lanterns,.quest small{display:none}.quest h2{font-size:17px;margin-bottom:6px}#task{font-size:11px}
+#actions{width:auto}#actions button{height:36px}.track{width:30vw}
+}
