@@ -8,6 +8,7 @@ class Camp {
     this.heat = 46;
     this.stage = this.progress = this.rain = this.wind = this.gust = this.blow = 0;
     this.time = this.camera = this.lift = this.storm = this.flash = 0;
+    this.splash = this.embers = this.awake = 0;
     this.weather = 0;
   }
 
@@ -17,8 +18,9 @@ class Camp {
 
   act(action) {
     switch (action) {
-      case 'wood': this.heat = clamp(this.heat + 13, 18, 100); break;
-      case 'water': this.heat = Math.max(0, this.heat - 14); break;
+      case 'wood': this.heat = clamp(this.heat + 13, 18, 100); this.embers = 1; break;
+      case 'water': this.heat = Math.max(0, this.heat - 14); this.splash = 1; break;
+      case 'bell': this.awake = 3; break;
       case 'storm': this.storm = 2; this.flash = 1; break;
       case 'weather': this.weather = (this.weather + 1) % 3; break;
       case 'left': this.gust = -1; break;
@@ -32,10 +34,13 @@ class Camp {
     this.time += dt;
     this.storm = Math.max(0, this.storm - dt);
     this.flash = Math.max(0, this.flash - dt * 2.4);
+    this.splash = Math.max(0, this.splash - dt * 1.55);
+    this.embers = Math.max(0, this.embers - dt * 1.2);
+    this.awake = Math.max(0, this.awake - dt);
     this.gust = ease(this.gust, 0, 1.4, dt);
     this.wind = ease(this.wind, clamp(input.wind + this.gust, -1, 1), 7, dt);
-    this.camera = ease(this.camera, input.camera, 4, dt);
-    this.lift = ease(this.lift, input.lift, 4, dt);
+    this.camera = clamp(this.camera + input.camera * dt * 2, -1, 1);
+    this.lift = clamp(this.lift + input.lift * dt * 2, -1, 1);
     this.blow = ease(this.blow, clamp(input.blow), 10, dt);
     const weather = this.weather === 1 ? 0.43 : 0;
     this.rain = ease(this.rain, Math.max(input.rain, weather, this.storm > 0 ? 0.9 : 0), 6, dt);
