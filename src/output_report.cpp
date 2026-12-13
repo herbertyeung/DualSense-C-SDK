@@ -99,6 +99,13 @@ void write_trigger(uint8_t* target, const ds5_trigger_effect& effect) {
 
 }  // namespace
 
+ds5_internal_output_report ds5_internal_build_headphones_report() {
+  auto report = ds5_internal_build_usb_output_report(nullptr);
+  // Output path zero routes independent L/R channels to the jack and mutes the speaker.
+  report.bytes[kValidFlag0Offset] = 1u << 7u;
+  return report;
+}
+
 ds5_internal_output_report ds5_internal_build_speaker_report() {
   ds5_internal_output_report report{};
   report.size = kUsbOutputReportSize;

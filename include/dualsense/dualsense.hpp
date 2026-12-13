@@ -379,6 +379,18 @@ class Controller {
     return playing != 0;
   }
   void stopSpeaker() const { ds5_stop_speaker(device_); }
+  struct Jack {
+    bool headphones, microphone, micMuted;
+  };
+  Jack jack() const {
+    uint32_t flags = 0;
+    throwIfFailed(ds5_get_jack_status(device_, &flags));
+    return {(flags & DS5_JACK_HEADPHONES) != 0, (flags & DS5_JACK_MICROPHONE) != 0,
+            (flags & DS5_JACK_MIC_MUTED) != 0};
+  }
+  void playHeadphonesAsync(const int16_t* stereo, uint32_t frameCount) const {
+    throwIfFailed(ds5_play_headphones_pcm_async(device_, stereo, frameCount));
+  }
   AudioCapture microphone(ds5_audio_capture_callback callback, void* userData = nullptr) const {
     return AudioCapture(device_, callback, userData);
   }

@@ -257,6 +257,7 @@ static void test_usb_poll_reads_one_queued_report_at_a_time() {
   uint8_t queued[128]{};
   queued[0] = queued[64] = 1;
   queued[7] = 41;
+  queued[54] = 0xff;
   queued[71] = 42;
   DWORD written = 0;
   assert(WriteFile(sender.get(), queued, sizeof(queued), &written, nullptr) && written == sizeof(queued));
@@ -265,8 +266,11 @@ static void test_usb_poll_reads_one_queued_report_at_a_time() {
   ds5_state_init(&state);
   assert(ds5_try_poll_state(device.get(), &state) == DS5_OK);
   assert(state.raw_report_size == 64 && state.raw_report[7] == 41);
+  uint32_t flags = 0;
+  assert(ds5_get_jack_status(device.get(), &flags) == DS5_OK && flags == 7);
   assert(ds5_try_poll_state(device.get(), &state) == DS5_OK);
   assert(state.raw_report_size == 64 && state.raw_report[7] == 42);
+  assert(ds5_get_jack_status(device.get(), &flags) == DS5_OK && flags == 0);
 }
 
 static void test_bluetooth_short_input_report_parser() {
@@ -806,6 +810,26 @@ static void test_speaker_route_and_input_validation() {
   assert(ds5_play_speaker_pcm(&device, &sample, 1) == DS5_E_NOT_FOUND);
 }
 
+static void test_usb_headphones() {
+  ds5_device device{};
+  uint32_t flags = 0;
+  assert(ds5_get_jack_status(&device, &flags) == DS5_E_UNSUPPORTED_TRANSPORT);
+  device.info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_get_jack_status(&device, nullptr) == DS5_E_INVALID_ARGUMENT);
+  const int16_t stereo[]{-17, 45, 32, -51};
+  assert(ds5_play_headphones_pcm_async(&device, stereo, 2) == DS5_E_NOT_INITIALIZED);
+  device.jack_flags = DS5_JACK_MICROPHONE;
+  assert(ds5_play_headphones_pcm_async(&device, stereo, 2) == DS5_E_NOT_FOUND);
+  assert(!device.speaker.worker.joinable());
+  int16_t quad[8]{};
+  ds5_fill_controller_pcm(ds5_audio_target::headphones, stereo, 2, quad);
+  const int16_t expected[]{-17, 45, 0, 0, 32, -51, 0, 0};
+  assert(std::memcmp(quad, expected, sizeof(quad)) == 0);
+  const auto report = ds5_internal_build_headphones_report();
+  assert(report.size == 48 && report.bytes[0] == 2 && report.bytes[1] == 0x80);
+  for (uint32_t i = 2; i < report.size; ++i) assert(!report.bytes[i]);
+}
+
 static void test_controller_microphone_startup() {
   ds5_device device{};
   ds5_audio_capture* capture = nullptr;
@@ -1331,6 +1355,7 @@ int main() {
     run_test("usb_gyro_calibration", test_usb_gyro_calibration);
     run_test("normalized_touch_coordinates", test_normalized_touch_coordinates);
     run_test("controller_microphone_startup", test_controller_microphone_startup);
+    run_test("usb_headphones", test_usb_headphones);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);
     run_test("waveform_haptics", test_waveform_haptics);
     run_test("async_speaker", test_async_speaker);

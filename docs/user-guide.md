@@ -187,7 +187,7 @@ The repository version of this example is `samples/cpp_sample.cpp`.
 | Raw output reports | Yes | No for v1 Bluetooth | Advanced use only. |
 | Speaker playback | Yes, via Windows audio endpoint | Not in v1 scope | Use explicit endpoint ID from `ds5_audio_enumerate_endpoints`. |
 | Microphone capture | Yes, via Windows audio endpoint | Not in v1 scope | `auto mic = controller.microphone(callback, userData)` or `ds5_microphone_start` selects the USB controller input. |
-| Headset jack routing | Hardware/Windows endpoint dependent | Not in v1 scope | The library enumerates matching endpoints; it does not change Windows defaults. |
+| Headset jack routing | Requires USB input reports | Not in v1 scope | After polling, `controller.jack()` reports headphones, external mic and mic mute. Use `playHeadphonesAsync(stereo, frames)` for 48 kHz PCM16 left/right pairs. |
 
 ### Diagnostic and Demo Commands
 
@@ -228,6 +228,8 @@ Play a PCM 16-bit WAV file on the first matching render endpoint:
 ```powershell
 .\build-vs2026\Debug\dualsense_diag.exe --play-wav .\build-vs2026\Debug\narration_dualsense.wav
 ```
+
+Keep polling during headphone playback to detect removal. The C functions are `ds5_get_jack_status` and `ds5_play_headphones_pcm_async`. Missing headphones return `DS5_E_NOT_FOUND`. Headphones share the speaker slot, including `speakerPlaying()` and `stopSpeaker()`. Windows defaults and levels stay unchanged.
 
 For in-app capture, request microphone permission first. Keep the object returned by `controller.microphone(callback, userData)` alive for the session. The callback receives 48 kHz mono PCM16, including silent frames. Its buffer expires on return. Use `mic.check()` to detect a disconnected endpoint. Destroy the object outside the callback before closing the controller. In C use `ds5_audio_capture_status` and `ds5_audio_capture_stop`. The controller helper fails if the matching input is unavailable. Only the generic `ds5_audio_capture_start` uses the system default for an empty endpoint ID.
 
@@ -457,7 +459,7 @@ int main() {
 | 原始输出 report | 支持 | v1 Bluetooth 不支持 | 仅建议高级用途使用。 |
 | 扬声器播放 | 支持，通过 Windows 音频 endpoint | 不在 v1 范围内 | 使用 `ds5_audio_enumerate_endpoints` 返回的明确 endpoint id。 |
 | 麦克风采集 | 支持，通过 Windows 音频 endpoint | 不在 v1 范围内 | `auto mic = controller.microphone(callback, userData)` 或 `ds5_microphone_start` 匹配当前 USB 手柄。 |
-| 耳机孔路由 | 取决于硬件和 Windows endpoint | 不在 v1 范围内 | 库只枚举匹配 endpoint，不会切换 Windows 默认设备。 |
+| 耳机孔路由 | 需轮询 USB 输入 | 不在 v1 范围内 | 轮询后用 `controller.jack()` 读取耳机、外接麦克风及静音状态。用 `playHeadphonesAsync(stereo, frames)` 播放 48 kHz 左右交错 PCM16。 |
 
 ### 诊断和演示命令
 
@@ -500,6 +502,8 @@ int main() {
 ```
 
 应用内采集前请先取得麦克风授权。保留 `controller.microphone(callback, userData)` 返回的对象，回调会收到含静音帧的 48 kHz 单声道 PCM16，缓冲区只在回调内有效。用 `mic.check()` 检查断连，在回调线程之外销毁采集对象，再关闭手柄。C 接口为 `ds5_audio_capture_status` 和 `ds5_audio_capture_stop`。找不到对应手柄输入时会报错。只有通用接口 `ds5_audio_capture_start` 在端点 ID 为空时使用系统默认设备。
+
+耳机播放期间继续轮询输入以检测拔出。对应 C 接口为 `ds5_get_jack_status` 和 `ds5_play_headphones_pcm_async`。未插耳机时返回 `DS5_E_NOT_FOUND`。耳机和扬声器共用播放通道，通过 `speakerPlaying()` 和 `stopSpeaker()` 查询及停止，不修改系统默认设备或音量。
 
 从第一个匹配的麦克风 endpoint 采集一秒：
 

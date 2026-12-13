@@ -364,6 +364,16 @@ DS5_API ds5_result ds5_play_speaker_pcm_async(ds5_device* device, const int16_t*
 DS5_API ds5_result ds5_speaker_status(ds5_device* device, uint32_t* playing);
 /* Cancels asynchronous playback and waits for the worker to release its audio client. */
 DS5_API void ds5_stop_speaker(ds5_device* device);
+/* Latest USB report. Poll input first and continue polling during headphone playback. */
+typedef enum ds5_jack_flags {
+  DS5_JACK_HEADPHONES = 1u,
+  DS5_JACK_MICROPHONE = 2u,
+  DS5_JACK_MIC_MUTED = 4u
+} ds5_jack_flags;
+DS5_API ds5_result ds5_get_jack_status(ds5_device* device, uint32_t* flags);
+/* 48 kHz interleaved stereo PCM16. Shares the async speaker slot and its status/stop functions.
+   Fails without detected headphones. Never falls back to the speaker. */
+DS5_API ds5_result ds5_play_headphones_pcm_async(ds5_device* device, const int16_t* stereo, uint32_t frame_count);
 /* USB waveform haptics. Copies 48 kHz interleaved signed PCM16 (left, right).
    Each frame contains two samples. A four-channel Windows mix is required.
    Stop classic rumble first. Check status for asynchronous endpoint errors. */

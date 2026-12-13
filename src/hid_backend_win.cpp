@@ -324,6 +324,27 @@ ds5_result ds5_poll_state_timeout(ds5_device* device, uint32_t timeout_ms, ds5_s
     return DS5_E_IO;
   }
   device->last_input_report_id.store(buffer[0], std::memory_order_relaxed);
+  if (device->info.transport == DS5_TRANSPORT_USB) {
+    device->jack_flags = buffer[54] & (DS5_JACK_HEADPHONES | DS5_JACK_MICROPHONE | DS5_JACK_MIC_MUTED);
+  }
+  return DS5_OK;
+}
+
+ds5_result ds5_get_jack_status(ds5_device* device, uint32_t* flags) {
+  if (!device || !flags) {
+    ds5_set_last_error_message("Jack status requires a device and flags output");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (device->info.transport != DS5_TRANSPORT_USB) {
+    ds5_set_last_error_message("Jack status requires USB");
+    return DS5_E_UNSUPPORTED_TRANSPORT;
+  }
+  const int status = device->jack_flags.load();
+  if (status < 0) {
+    ds5_set_last_error_message("Poll a USB input report before checking the headphone jack");
+    return DS5_E_NOT_INITIALIZED;
+  }
+  *flags = static_cast<uint32_t>(status);
   return DS5_OK;
 }
 

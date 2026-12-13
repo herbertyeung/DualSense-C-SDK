@@ -59,6 +59,8 @@ struct ds5_device {
   ds5_device_info info{};
   ds5_output_state output{};
   ds5_playback speaker;
+  std::atomic<int> jack_flags{-1};
+  std::mutex audio_route;
   ds5_playback haptics;
   std::mutex mutex;
   std::mutex input_mutex;
@@ -76,7 +78,7 @@ struct ds5_device {
   bool input_read_pending = false;
 };
 
-enum class ds5_audio_target { speaker, haptics };
+enum class ds5_audio_target { speaker, headphones, haptics };
 void ds5_fill_controller_pcm(ds5_audio_target target, const int16_t* samples, uint32_t frames, int16_t* quad);
 void ds5_set_last_error_message(const std::string& message);
 void ds5_log(ds5_context* context, int level, const std::string& message);
