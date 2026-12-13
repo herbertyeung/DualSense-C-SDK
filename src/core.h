@@ -91,6 +91,8 @@ struct ds5_usb_session {
 };
 
 bool ds5_matches_usb(const ds5_device_info& selected, const ds5_device_info& candidate);
+ds5_result ds5_open_usb_candidates(ds5_usb_session& session, const ds5_device_info* devices,
+                                    uint32_t count, decltype(&ds5_open) open_device);
 
 enum class ds5_audio_target { speaker, headphones, haptics };
 struct ds5_haptic_source {

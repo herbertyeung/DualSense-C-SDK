@@ -78,6 +78,22 @@ ds5_result ds5_usb_session_create(ds5_context* context, const ds5_device_info* s
   return DS5_OK;
 }
 
+ds5_result ds5_open_usb_candidates(ds5_usb_session& session, const ds5_device_info* devices,
+                                    uint32_t count, decltype(&ds5_open) open_device) {
+  const bool selected = session.selected.path[0] != 0;
+  for (uint32_t index = 0; index < count; ++index) {
+    const auto& candidate = devices[index];
+    if (!ds5_matches_usb(session.selected, candidate)) continue;
+    const auto result = open_device(session.context, &candidate, &session.device);
+    // An unbound candidate may have disappeared between enumeration and open.
+    if (selected) return result;
+    if (result != DS5_OK) continue;
+    session.selected = candidate;
+    return DS5_OK;
+  }
+  return DS5_E_TIMEOUT;
+}
+
 namespace {
 using Clock = std::chrono::steady_clock;
 using Milliseconds = std::chrono::milliseconds;
@@ -103,14 +119,7 @@ ds5_result connect_usb(ds5_usb_session& session, uint32_t timeout_ms) {
     if (result != DS5_OK) return result;
     break;
   }
-  for (uint32_t index = 0; index < count; ++index) {
-    const auto& candidate = devices[index];
-    if (!ds5_matches_usb(session.selected, candidate)) continue;
-    const auto result = ds5_open(session.context, &candidate, &session.device);
-    if (result == DS5_OK && !session.selected.path[0]) session.selected = candidate;
-    return result;
-  }
-  return DS5_E_TIMEOUT;
+  return ds5_open_usb_candidates(session, devices.data(), count, ds5_open);
 }
 }  // namespace
 

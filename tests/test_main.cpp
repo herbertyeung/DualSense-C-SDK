@@ -351,6 +351,34 @@ static void test_usb_session_selection() {
   ds5_usb_session_destroy(nullptr);
 }
 
+static void test_usb_discovery_open_race() {
+  ds5_usb_session session{};
+  ds5_device_info candidates[2]{};
+  for (auto& info : candidates) {
+    ds5_device_info_init(&info);
+    info.transport = DS5_TRANSPORT_USB;
+  }
+  candidates[0].path[0] = 'A';
+  candidates[1].path[0] = 'B';
+  const auto open = [](ds5_context*, const ds5_device_info* candidate, ds5_device** output) {
+    if (candidate->path[0] == 'A') return DS5_E_OPEN_FAILED;
+    *output = new ds5_device();
+    (*output)->info = *candidate;
+    return DS5_OK;
+  };
+
+  assert(ds5_open_usb_candidates(session, candidates, 1, open) == DS5_E_TIMEOUT);
+  assert(!session.device && !session.selected.path[0]);
+  assert(ds5_open_usb_candidates(session, candidates, 2, open) == DS5_OK);
+  assert(session.device && session.device->info.path[0] == 'B' && session.selected.path[0] == 'B');
+  ds5_close(session.device);
+  session.device = nullptr;
+
+  session.selected = candidates[0];
+  assert(ds5_open_usb_candidates(session, candidates, 2, open) == DS5_E_OPEN_FAILED);
+  assert(!session.device && session.selected.path[0] == 'A');
+}
+
 static void test_usb_session_disconnect() {
   ds5_context context{};
   ds5_usb_session* session = nullptr;
@@ -1475,6 +1503,7 @@ int main() {
     run_test("usb_poll_reads_one_queued_report_at_a_time", test_usb_poll_reads_one_queued_report_at_a_time);
     run_test("usb_event_dispatch", test_usb_event_dispatch);
     run_test("usb_session_selection", test_usb_session_selection);
+    run_test("usb_discovery_open_race", test_usb_discovery_open_race);
     run_test("usb_session_disconnect", test_usb_session_disconnect);
     run_test("bluetooth_short_input_report_parser", test_bluetooth_short_input_report_parser);
     run_test("bluetooth_extended_input_report_parser", test_bluetooth_extended_input_report_parser);
