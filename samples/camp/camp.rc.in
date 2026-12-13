@@ -5,3 +5,4 @@
 105 RCDATA "@CAMP_DIR@/camp.js"
 106 RCDATA "@CAMP_DIR@/orbit.js"
 107 RCDATA "@CAMP_DIR@/interface.js"
+108 RCDATA "@CAMP_DIR@/dualsense.js"

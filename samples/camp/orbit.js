@@ -241,7 +241,7 @@ function updateArcade(dt){
   const pull=tap?1:pressure();tap=false;
   if(orbit.step(dt,pull,innerWidth/innerHeight)){
     pending|=64;
-    if(sound && !pad.on && audio){
+    if(sound && !(native && pad.on) && audio){
       const osc=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime;
       osc.frequency.setValueAtTime(990-120*orbit.mode,now);
       osc.frequency.exponentialRampToValueAtTime(110,now+.09);

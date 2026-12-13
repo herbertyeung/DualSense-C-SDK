@@ -103,6 +103,7 @@ if(DS5_BUILD_TESTS)
   find_program(DS5_NODE node)
   if(DS5_NODE)
     add_test(NAME camp_game COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/camp_game.test.js")
+    add_test(NAME web_gamepad COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_gamepad.test.js")
   endif()
   set_tests_properties(dualsense_tests PROPERTIES
     LABELS "unit;sdk;parser;output;demo"
