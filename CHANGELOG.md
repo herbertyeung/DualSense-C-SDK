@@ -4,6 +4,7 @@
 
 ## 0.3.0
 
+- Added bilingual Firefly Camp and Orbit Arcade demos with keyboard and mouse play on GitHub Pages and USB feedback through the Windows launcher.
 - Added USB input events, button transitions and automatic reconnection to the selected controller.
 - Added calibrated gyro rates, relative orientation, two-finger coordinates and single-finger gestures.
 - Added independent adaptive trigger effects, resistance curves and streaming stereo haptics.

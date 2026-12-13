@@ -4,6 +4,19 @@
 
 Windows USB-first C SDK for Sony PlayStation 5 DualSense controllers.
 
+## Web demos · 在线试玩
+
+| [Play Firefly Camp · 萤火营地](https://herbertyeung.github.io/DualSense-C-SDK/) | [Play Orbit Arcade · 星环射击](https://herbertyeung.github.io/DualSense-C-SDK/#arcade) |
+| :---: | :---: |
+| [![Firefly Camp · 萤火营地](docs/images/firefly-camp.png)](https://herbertyeung.github.io/DualSense-C-SDK/) | [![Orbit Arcade · 星环射击](docs/images/orbit-arcade.png)](https://herbertyeung.github.io/DualSense-C-SDK/#arcade) |
+| Keep the fire burning to launch three lanterns. · 控制火候，放飞三盏天灯。 | Hit moving rings and build a combo. · 击中移动光环，挑战连击。 |
+
+Play with a keyboard and mouse on GitHub Pages. Press **M** to switch scenes, **H** for controls, or **EN / 中文** to change language. For adaptive triggers, haptics, motion, lights and controller audio, [run the Windows USB demo](#firefly-camp-and-orbit-arcade).
+
+网页版支持键鼠试玩。按 **M** 切换场景，按 **H** 查看操作，点击 **EN / 中文** 切换语言。体验自适应扳机、触觉、体感、灯光和手柄音频，请[在 Windows 上运行 USB 演示](#萤火营地与星环射击)。
+
+## SDK
+
 This project provides a reusable C ABI, a small C++ RAII wrapper, diagnostic tools, samples, and a DirectX demo for exercising DualSense input, lightbar, player LEDs, microphone LED, rumble, adaptive triggers, controller audio endpoints, touchpad, and IMU data on Windows.
 
 The SDK is currently a developer-preview release. The core USB paths are usable, but packaging, ABI policy, bindings, CI, and product-grade async I/O still need more hardening before a stable 1.0 release.
@@ -18,7 +31,7 @@ The SDK is currently a developer-preview release. The core USB paths are usable,
 - Library API: C ABI in `include/dualsense/dualsense.h`.
 - C++ convenience layer: `include/dualsense/dualsense.hpp`.
 - Diagnostics: `tools/dualsense_diag.cpp`.
-- Interactive demos include [Firefly Camp](samples/camp/) in the browser and the [DirectX ship](tools/dualsense_ship_demo.cpp).
+- Interactive demos include [Firefly Camp and Orbit Arcade](samples/camp/) in the browser and the [DirectX ship](tools/dualsense_ship_demo.cpp).
 
 ### Features
 
@@ -115,7 +128,7 @@ See `docs/productization-plan.md` for the detailed assessment. Short version: th
 - C API：`include/dualsense/dualsense.h`。
 - C++ 封装：`include/dualsense/dualsense.hpp`。
 - 诊断工具：`tools/dualsense_diag.cpp`。
-- 交互演示包括网页版[萤火营地](samples/camp/)和 [DirectX 飞船](tools/dualsense_ship_demo.cpp)。
+- 交互演示包括网页版[萤火营地与星环射击](samples/camp/)和 [DirectX 飞船](tools/dualsense_ship_demo.cpp)。
 
 ### 已支持能力
 
