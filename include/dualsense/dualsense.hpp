@@ -219,6 +219,18 @@ class Controller {
     return true;
   }
 
+  template <typename Callback>
+  bool pollEvent(uint32_t timeoutMs, Callback&& callback) const {
+    ds5_event event{};
+    const auto result = ds5_poll_event(device_, timeoutMs, [](ds5_device*, const ds5_event* input, void* out) {
+      *static_cast<ds5_event*>(out) = *input;
+    }, &event);
+    if (result == DS5_E_TIMEOUT) return false;
+    throwIfFailed(result);
+    callback(event);
+    return true;
+  }
+
   struct Gyroscope {
     float x, y, z;
   };

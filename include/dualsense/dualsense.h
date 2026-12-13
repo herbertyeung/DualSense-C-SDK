@@ -326,6 +326,30 @@ typedef enum ds5_gesture {
    threshold and can change direction without lifting after a swipe or hold.
    A second finger cancels detection until both fingers lift. */
 DS5_API ds5_result ds5_get_gesture(ds5_device* device, const ds5_state* state, ds5_gesture* gesture);
+
+typedef enum ds5_event_type {
+  DS5_EVENT_INPUT = 1
+} ds5_event_type;
+
+typedef struct ds5_event {
+  uint32_t size;
+  uint32_t version;
+  ds5_event_type type;
+  ds5_state state;
+  uint32_t pressed;
+  uint32_t released;
+  ds5_gesture gesture;
+  uint32_t jack_flags;
+} ds5_event;
+
+/* The event is valid only during the callback. The device is borrowed.
+   Do not close the device or poll again from the callback. */
+typedef void (*ds5_event_callback)(ds5_device* device, const ds5_event* event, void* user_data);
+/* Poll one USB report and dispatch on this thread. Timeout produces no callback.
+   Use a single reader. First report compares buttons against all released.
+   Gesture detection is included. Do not also feed the snapshot to ds5_get_gesture. */
+DS5_API ds5_result ds5_poll_event(ds5_device* device, uint32_t timeout_ms,
+                                  ds5_event_callback callback, void* user_data);
 /* Returns 1 for an active contact, with normalized coordinates from the top left. Otherwise returns 0. */
 DS5_API int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y);
 

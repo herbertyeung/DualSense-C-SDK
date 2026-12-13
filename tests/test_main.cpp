@@ -273,6 +273,44 @@ static void test_usb_poll_reads_one_queued_report_at_a_time() {
   assert(ds5_get_jack_status(device.get(), &flags) == DS5_OK && flags == 0);
 }
 
+static void test_usb_event_dispatch() {
+  std::unique_ptr<ds5_device, decltype(&ds5_close)> device(new ds5_device(), ds5_close);
+  auto collect = [](ds5_device*, const ds5_event* event, void* user) {
+    static_cast<std::vector<ds5_event>*>(user)->push_back(*event);
+  };
+  std::vector<ds5_event> events;
+  assert(ds5_poll_event(nullptr, 0, collect, &events) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_poll_event(device.get(), 0, collect, &events) == DS5_E_UNSUPPORTED_TRANSPORT);
+  device->info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_poll_event(device.get(), 0, nullptr, &events) == DS5_E_INVALID_ARGUMENT);
+  device->input_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  HANDLE writer = nullptr;
+  assert(CreatePipe(&device->handle, &writer, nullptr, 0));
+  std::unique_ptr<void, decltype(&CloseHandle)> sender(writer, CloseHandle);
+  auto send = [&](uint8_t buttons, uint8_t contact, uint32_t ticks) {
+    uint8_t report[64]{1};
+    report[8] = buttons | DS5_DPAD_NONE;
+    report[33] = contact;
+    report[37] = 0x80;
+    report[54] = 0xf9;
+    std::memcpy(report + 28, &ticks, sizeof(ticks));
+    DWORD written = 0;
+    assert(WriteFile(sender.get(), report, sizeof(report), &written, nullptr));
+    assert(ds5_poll_event(device.get(), 0, collect, &events) == DS5_OK);
+  };
+  send(0x20, 1, 0);
+  send(0x20, 1, 12000);
+  send(0x40, 0x81, 24000);
+  sender.reset();
+  assert(ds5_poll_event(device.get(), 0, collect, &events) == DS5_E_IO);
+  assert(events.size() == 3 && events[0].type == DS5_EVENT_INPUT);
+  assert(events[0].size == sizeof(ds5_event) && events[0].version == DS5_STRUCT_VERSION);
+  assert(events[0].pressed == DS5_BUTTON_CROSS && !events[0].released);
+  assert(!events[1].pressed && !events[1].released && events[1].state.buttons == DS5_BUTTON_CROSS);
+  assert(events[2].released == DS5_BUTTON_CROSS && events[2].pressed == DS5_BUTTON_CIRCLE);
+  assert(events[2].gesture == DS5_GESTURE_TAP && events[2].jack_flags == DS5_JACK_HEADPHONES);
+}
+
 static void test_bluetooth_short_input_report_parser() {
   unsigned char report[10]{};
   report[0] = 0x01;
@@ -1369,6 +1407,7 @@ int main() {
     run_test("usb_input_report_parser", test_usb_input_report_parser);
     run_test("usb_battery_status", test_usb_battery_status);
     run_test("usb_poll_reads_one_queued_report_at_a_time", test_usb_poll_reads_one_queued_report_at_a_time);
+    run_test("usb_event_dispatch", test_usb_event_dispatch);
     run_test("bluetooth_short_input_report_parser", test_bluetooth_short_input_report_parser);
     run_test("bluetooth_extended_input_report_parser", test_bluetooth_extended_input_report_parser);
     run_test("invalid_input_frames_preserve_state", test_invalid_input_frames_preserve_state);

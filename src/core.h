@@ -68,6 +68,8 @@ struct ds5_device {
   std::mutex motion_mutex;
   ds5_motion motion;
   ds5_touch_tracker gestures;
+  std::atomic_flag dispatching = ATOMIC_FLAG_INIT;
+  uint32_t previous_buttons = 0;
   std::array<float, 3> gyro_scale{};
   // Capability queries must not wait for a blocking input read.
   std::atomic<uint8_t> last_input_report_id{0};

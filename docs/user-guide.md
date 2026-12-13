@@ -97,6 +97,10 @@ The SDK validates `version == DS5_STRUCT_VERSION` for public input structs. This
 
 For continuous haptics, call `controller.haptics().stream(render, userData)` or `ds5_haptics_stream_start`. The audio worker requests at most 480 stereo frames per callback. Fill the left/right PCM16 pairs and return the number of frames written. Return zero to finish, or fill with zeros to keep the stream alive. Avoid blocking or calling the SDK in the callback. Keep the context alive until `stop()` returns or `playing()` reports completion. Clips and streams share the haptic output.
 
+### USB input events
+
+Call `pad.pollEvent(timeoutMs, callback)` or `ds5_poll_event` from one input loop. Each report delivers a `ds5_event` on the calling thread. Read `state`, `pressed`, `released`, `gesture` and `jack_flags` together. The first frame treats held buttons as pressed. A timeout returns `false` in C++ or `DS5_E_TIMEOUT` in C without a callback. For a game loop use zero timeout and drain pending reports. Copy any values needed later. Do not also poll state or process gestures separately for the same device.
+
 ### USB triggers, motion, touch and speaker
 
 Pass every report, including releases, to `controller.gesture(state)` or `ds5_get_gesture` once per controller. A tap fires on release within 250 ms. A hold fires once at 500 ms. Both allow 64 touch units of movement. A swipe fires after 240 units on its dominant axis, including after a hold. Continuing in the same direction produces no repeats. Change direction or lift to start a new swipe. A second finger, contact ID change or gap over 100 ms cancels tracking until release. Use `touchpad(state)` for both contacts.
@@ -368,6 +372,10 @@ ds5_state_init(&state);
 ```
 
 SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样可以更早发现过期 binding 或未完整初始化的结构体。
+
+### USB 输入事件
+
+在一个输入循环里调用 `pad.pollEvent(timeoutMs, callback)` 或 `ds5_poll_event`。每帧在调用线程回调一次，直接读取事件的 `state`、`pressed`、`released`、`gesture` 和 `jack_flags`。首帧已按住的按键计作按下。超时不触发回调，C++ 返回 `false`，C 返回 `DS5_E_TIMEOUT`。游戏循环可用零超时读完积压的报文。需要保留的数据请自行复制。同一设备不要再单独轮询状态或重复识别手势。
 
 ### USB 扳机、陀螺仪、触摸板和扬声器
 
