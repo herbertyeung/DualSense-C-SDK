@@ -78,6 +78,14 @@ if(DS5_BUILD_SAMPLES)
 
   add_executable(usb_events samples/usb_events.cpp)
   target_link_libraries(usb_events PRIVATE dualsense_static)
+
+  enable_language(RC)
+  set(CAMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/samples/camp")
+  configure_file(samples/camp/camp.rc.in "${CMAKE_CURRENT_BINARY_DIR}/camp.rc" @ONLY)
+  add_executable(dualsense_camp samples/camp/server.cpp samples/camp/controller.cpp
+                 "${CMAKE_CURRENT_BINARY_DIR}/camp.rc")
+  target_compile_definitions(dualsense_camp PRIVATE UNICODE _UNICODE)
+  target_link_libraries(dualsense_camp PRIVATE dualsense_static ws2_32 shell32 ole32)
 endif()
 
 if(DS5_BUILD_TESTS)

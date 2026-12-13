@@ -29,7 +29,7 @@
 </nav>
 </header>
 <div id="notice" role="status"></div>
-<div id="breath" hidden>轻吹助燃 · 强吹熄火 <meter min="0" max="1" value="0"></meter></div>
+<button id="breath" hidden title="点击关闭手柄麦克风">轻吹助燃 · 强吹熄火 <meter min="0" max="1" value="0"></meter> ×</button>
 <footer>
 <section class="quest">
 <div id="lanterns"><svg><use href="#lantern"/></svg><svg><use href="#lantern"/></svg><svg><use href="#lantern"/></svg></div>
@@ -49,7 +49,7 @@
 <p id="mode"></p>
 <div class="meters"><span id="motion"></span><span id="contact"></span><span id="jack"></span></div>
 <div id="map"></div>
-<p>三盏天灯各有不同的火候。保持在金色区间，直到倒计时完成。熄火后按 × 重新点火。</p>
+<p>保持金色区间的火候，依次放飞三盏天灯。熄火后按 × 重新点火。热度达到 90° 时，R2 会振动。灯条反映火候和雨势，玩家灯表示已放飞的天灯数量。</p>
 <label><input type="checkbox" id="feedback" checked> 震动、扳机与灯光</label>
 <label><input type="checkbox" id="tilt" checked> 倾斜控风</label>
 </dialog>

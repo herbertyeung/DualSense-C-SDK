@@ -34,7 +34,7 @@ struct Frame {
   unsigned session = 0, pressed = 0;
   int dpad = DS5_DPAD_NONE, gesture = 0, battery = 0, contacts = 0, fault = 0;
   bool jack = false, mic = false;
-  float lx = 0, rx = 0, ry = 0, l = 0, r = 0, x = 0, y = 0, tilt = 0, pitch = 0, level = 0;
+  float lx = 0, ly = 0, rx = 0, ry = 0, l = 0, r = 0, x = 0, y = 0, tilt = 0, pitch = 0, level = 0;
 
   std::string json() const {
     std::ostringstream out;
@@ -42,7 +42,8 @@ struct Frame {
     out << "{\"on\":" << on << ",\"session\":" << session << ",\"p\":" << pressed
         << ",\"d\":" << dpad << ",\"g\":" << gesture << ",\"battery\":" << battery
         << ",\"n\":" << contacts << ",\"fault\":" << fault << ",\"jack\":" << jack
-        << ",\"lx\":" << lx << ",\"rx\":" << rx << ",\"ry\":" << ry << ",\"l\":" << l << ",\"r\":" << r
+        << ",\"lx\":" << lx << ",\"ly\":" << ly << ",\"rx\":" << rx << ",\"ry\":" << ry
+        << ",\"l\":" << l << ",\"r\":" << r
         << ",\"x\":" << x << ",\"y\":" << y << ",\"tilt\":" << tilt << ",\"pitch\":" << pitch
         << ",\"mic\":" << mic << ",\"level\":" << level << "}";
     return out.str();

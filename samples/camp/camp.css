@@ -1,6 +1,7 @@
 :root{color-scheme:dark;--milk:#fff3d9;--gold:#ffd184;--sage:#a6eee2;--edge:clamp(24px,4.1vw,80px)}
 *{box-sizing:border-box}
 body{margin:0;background:#081420;color:var(--milk);font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}
+.immersive header,.immersive footer,.immersive .veil,.immersive #notice{visibility:hidden}
 button{display:inline-flex;align-items:center;justify-content:center;gap:9px;font:inherit;cursor:pointer;transition:.2s;color:inherit;background:#0b1d2a99;border:1px solid #fff4dd35;border-radius:24px;height:44px;min-width:44px;padding:0 16px;touch-action:none}
 button:hover,button:focus-visible,button.active,.gold{background:var(--gold);color:#261a17;border-color:var(--gold)}
 button:focus-visible{outline:3px solid var(--sage);outline-offset:4px}
@@ -30,7 +31,8 @@ nav button:has(svg):not(#guide),#actions button:last-child,#close{padding:0;widt
 #notice,#breath{position:fixed;left:50%;transform:translateX(-50%);background:#081626c9;border:1px solid #ffe0a636;border-radius:28px;padding:10px 20px;pointer-events:none;text-align:center}
 #notice{top:16%;opacity:0;transition:.22s;max-width:92vw}
 #notice.show{opacity:1}
-#breath{top:5%;font-size:13px;color:var(--sage)}
+#breath{top:5%;font-size:13px;color:var(--sage);pointer-events:auto}
+#breath[hidden]{display:none}
 meter{width:64px;margin-left:6px}
 footer{bottom:5.5vh;align-items:flex-end}
 .quest{gap:22px;text-shadow:0 2px 10px #050d17}
