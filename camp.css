@@ -87,6 +87,24 @@ footer{bottom:12px;flex-direction:row;align-items:flex-end}header{top:12px}
 #actions{width:auto}#actions button{height:36px}.track{width:30vw}
 }
 [hidden]{display:none!important}
+#usb{width:auto;padding:0 11px;font-size:13px;color:var(--sage);background:#102838;border-color:#a6eee277}
+#usb.available,#usbEnable{color:#071b2d;background:var(--gold);border:0;font-weight:700;box-shadow:0 3px 20px #ffc36b33}
+#usb.available:hover,#usbEnable:hover{background:#fff}
+#usbHint{position:fixed;top:max(13.5vh,calc(4.6vh + 68px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:15px;padding:13px 15px 13px 20px;border:1px solid #ffe3ab63;border-radius:22px;background:#09182af5;box-shadow:0 12px 44px #01081160;width:max-content;max-width:94vw}
+#usbHint svg{width:32px;height:32px;color:var(--gold)}
+#usbHint span{display:block;color:#cad9e7;font-size:13px}
+#usbHint strong{font-size:15px}
+#usbEnable{margin-left:8px;height:41px}
+#usbLater{background:none;border:0;padding:0 5px;color:#cedae7;font-size:13px}
+#usbLater:hover{color:white;text-decoration:underline}
+.immersive #usbHint{visibility:hidden}
+body:has(#usbHint:not([hidden])) #notice{top:calc(max(13.5vh,4.6vh + 68px) + 86px)}
+@media(max-width:700px){
+  #usbHint{top:115px;display:grid;grid-template-columns:1fr auto;gap:9px;padding:13px 20px}
+  #usbHint svg{display:none}#usbHint div{grid-column:1/-1}
+  #usbEnable{margin:0;height:35px;font-size:13px}
+  body:has(#usbHint:not([hidden])) #notice{top:240px}
+}
 #switch,#language{width:auto;font-weight:600;padding:0 14px}
 #switch{border-color:var(--gold);color:var(--gold);background:#121933cd}
 #language{font-size:13px}

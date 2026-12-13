@@ -5,6 +5,7 @@ const draw = makeScene($('scene'));
 const controls = new Set();
 const token = document.querySelector('meta[name="camp"]')?.content || '';
 const native = location.hostname === '127.0.0.1' && /^[a-f0-9]{32}$/.test(token);
+const browserPad=native?null:new DualSenseWeb();
 let pad = {on:0}, pending = 0, mic = false, sound = false, started = false;
 let audio, noticeTimer, drag = null, lastPad = 0, lastTilt = 0;
 const keymap = {KeyM:'switch',KeyA:'rain', KeyD:'air', Space:'wood', KeyS:'water',
@@ -33,13 +34,13 @@ function help() {
 function enableSound(value) {
   sound=value;
   $('audio').setAttribute('aria-pressed',String(value));
-  if(sound && !pad.on && window.AudioContext) {
+  if(sound && !(native && pad.on) && window.AudioContext) {
     audio ||= new AudioContext();
     audio.resume().catch(()=>{});
   }
 }
 function tone(base) {
-  if(!sound || pad.on || !audio) return;
+  if(!sound || (native && pad.on) || !audio) return;
   for(const [i,factor] of [1,1.5,2].entries()) {
     const osc=audio.createOscillator(),gain=audio.createGain(), t=audio.currentTime+i*.12;
     osc.frequency.value=base*factor;
@@ -60,9 +61,9 @@ function act(action) {
     case 'water': pending|=2;tone(154);break;
     case 'storm': pending|=4;tone(88);break;
     case 'bell': enableSound(true);pending|=8;tone(440);notify(tr('风铃叫醒了小狐狸','The chime woke the fox'));break;
-    case 'vibrate': pending|=32;notify(pad.on?tr('普通震动','Classic rumble'):tr('连接 USB 手柄体验震动','Connect a USB controller for rumble'));break;
+    case 'vibrate': pending|=32;notify(pad.on && pad.source!=='gamepad'?tr('普通震动','Classic rumble'):tr('连接 USB 手柄体验震动','Connect a USB controller for rumble'));break;
     case 'weather': notify(tr(['晴夜','阵雨','初雪'],['Clear sky','Rain','Snow'])[game.weather]);break;
-    case 'calibrate': if(pad.on){pending|=128;notify(tr('姿态已归零','Tilt centered'));}break;
+    case 'calibrate': if(native && pad.on){pending|=128;notify(tr('姿态已归零','Tilt centered'));}break;
     case 'reset': started=false;notify(tr('重新守护营火','Campfire reset'));break;
   }
 }
@@ -75,7 +76,7 @@ $('language').onclick=changeLanguage;
 $('connection').onclick=$('guide').onclick=$('close').onclick=help;
 $('listen').onclick=()=>{
   if(mic) return setMic(false);
-  if(!pad.on) return notify(tr('请用营地程序启动，并连接 USB 手柄。按住 F 可模拟吹气。','Run dualsense_camp.exe with USB connected. Hold F to simulate a gust.'));
+  if(!native || !pad.on) return notify(tr('请用营地程序启动，并连接 USB 手柄。按住 F 可模拟吹气。','Run dualsense_camp.exe with USB connected. Hold F to simulate a gust.'));
   controls.clear();$('permission').showModal();
 };
 $('cancel').onclick=()=>$('permission').close();
@@ -114,19 +115,20 @@ $('scene').onpointermove=e=>{
 $('scene').onlostpointercapture=()=>{drag=null;controls.delete('mouse');};
 $('breath').onclick=()=>setMic(false);
 let paused=false;
-function suspend(){stopArcade();drag=null;setMic(false);$('permission').close();}
+function suspend(){stopArcade();drag=null;setMic(false);$('permission').close();if(browserPad)restBrowser();}
 addEventListener('blur',()=>{paused=true;suspend();});
 addEventListener('focus',()=>{paused=false;});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
 function status(next) {
   if((!next.on && pad.on) || (next.on && next.session!==pad.session)) {stopArcade();setMic(false);lastTilt=0;$('permission').close();}
-  if(next.on && !pad.on) notify(tr('USB 手柄已连接 · 按 Options 查看操作','USB connected · Press Options for controls'));
+  if(next.on && !pad.on && (native || $('usb').hidden))
+    notify(tr('手柄已连接 · 按 Options 查看操作','Controller connected · Press Options for controls'));
   if(!next.on && pad.on) notify(tr('手柄已断开 · 已切换键盘','Disconnected · Keyboard controls active'));
   if(next.fault && next.fault!==pad.fault) notify(['',tr('无法使用手柄麦克风，请检查录音权限','Check microphone permission for the controller'),tr('手柄音频端点不可用','Controller audio unavailable'),tr('高清触觉不可用，已改用普通震动','HD haptics unavailable. Using rumble.'),tr('陀螺仪暂不可用','Motion unavailable'),tr('反馈写入失败','Feedback failed')][next.fault]);
   if(next.fault===1) setMic(false);
   pad=next;
   if(!pad.on || paused || document.hidden)return;
-  if(!arcade && (pad.p & 16384)) {
+  if(native && !arcade && (pad.p & 16384)) {
     if($('permission').open)$('permission').close();
     else if(!dialogOpen())$('listen').click();
     return;
@@ -141,6 +143,21 @@ function status(next) {
   if(pad.g)act([null,'wood','bell','left','right','wood','water'][pad.g]);
   if(pad.r>.06 || pad.l>.06 || pad.n>0 || axis(pad.rx) || axis(pad.ry))started=true;
   if(pad.p&2048)game.camera=game.lift=0;
+}
+function pollBrowser(){
+  const state=browserPad.read();
+  if(!state){
+    if(pad.on)status({on:0});
+    return;
+  }
+  const same=pad.session===state.session;
+  const touches=state.touches||[];
+  status({on:1,session:state.session,source:state.source,buttons:state.buttons,dpad:state.dpad,
+    battery:state.battery,pull:state.peak>=.54,gyro:state.gyroRaw,
+    p:state.pressed??(state.buttons & ~(same?pad.buttons:0)),d:same && state.dpad===pad.dpad?8:state.dpad,
+    lx:state.leftX,ly:state.leftY,rx:state.rightX,ry:state.rightY,
+    l:state.leftTrigger,r:state.rightTrigger,n:touches.length,x:touches[0]?.x,y:touches[0]?.y,
+    level:0,tilt:0,pitch:0});
 }
 async function sync(){
   const active=!paused && !document.hidden && !dialogOpen();
@@ -159,11 +176,13 @@ async function sync(){
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value;};
 function instruments(){
   $('connection').classList.toggle('online',!!pad.on);
-  text('device',pad.on?'USB · '+pad.battery+'%':native?tr('等待 USB','Waiting for USB'):tr('键盘试玩','Keyboard'));
-  text('mode',pad.on?tr('DualSense 已连接。按 Options 可继续。','DualSense connected. Press Options to resume.'):tr('键盘和鼠标可直接试玩。启动 dualsense_camp.exe 并连接 USB 手柄可体验全部反馈。','Mouse and keyboard are ready. Run dualsense_camp.exe with a USB controller for full feedback.'));
-  text('motion',pad.on?tr('倾角 ','Roll ')+Math.round(pad.tilt)+tr('°  俯仰 ','°  Pitch ')+Math.round(pad.pitch)+'°':tr('可用鼠标拖动画面','Mouse controls available'));
+  const basic=pad.source==='gamepad';
+  text('device',basic?tr('手柄 · 基础','Gamepad'):pad.on?'USB · '+pad.battery+'%':native?tr('等待 USB','Waiting for USB'):tr('按手柄任意键','Press a pad button'));
+  text('mode',basic?tr('已连接标准手柄。支持按键、摇杆和扳机输入。','Standard controller connected. Buttons, sticks and trigger input are active.'):pad.on?tr('DualSense 已连接。按 Options 可继续。','DualSense connected. Press Options to resume.'):tr('按手柄任意键，或用键鼠试玩。完整 USB 反馈请运行 dualsense_camp.exe。','Press a controller button or play with a keyboard and mouse. Run dualsense_camp.exe for full USB feedback.'));
+  text('motion',pad.on && !basic?tr('倾角 ','Roll ')+Math.round(pad.tilt)+tr('°  俯仰 ','°  Pitch ')+Math.round(pad.pitch)+'°':tr('可用鼠标拖动画面','Mouse controls available'));
   text('contact',pad.on?tr('触点 ','Touches ')+pad.n+'  L2 / R2  '+Math.round(100*pad.l)+' / '+Math.round(100*pad.r):'');
-  text('jack',pad.on?(pad.jack?tr('有线耳机','Headphones'):tr('内置扬声器','Built-in speaker')):'');
+  text('jack',native && pad.on?(pad.jack?tr('有线耳机','Headphones'):tr('内置扬声器','Built-in speaker')):'');
+  if(browserPad)browserLabels();
   $('breath').querySelector('meter').value=pad.level||0;
 }
 function hud(input){
@@ -202,11 +221,16 @@ function readInput(dt) {
 let prev=performance.now(),lastHud=0;
 function frame(now) {
   const dt=Math.min(.08,(now-prev)/1000); prev=now;
-  if(pad.on && now-lastPad>1500)status({on:0});
+  if(native && pad.on && now-lastPad>1500)status({on:0});
+  if(browserPad)pollBrowser();
   const input=readInput(dt);
   if(!dialogOpen() && !document.hidden && !paused) {
     if(arcade)updateArcade(dt);
     else updateCamp(dt,input);
+  }
+  if(browserPad){
+    if(browserPad.usb)browserFeedback(now);
+    pending=0;
   }
   if(now-lastHud>65){instruments();hud(input);lastHud=now;}
   requestAnimationFrame(frame);
@@ -220,6 +244,7 @@ function updateCamp(dt,input){
     if(!started)game.wind=ease(game.wind,input.wind,6,dt);
     draw(game,input.lure);
 }
+if(browserPad)setupBrowser();
 if(location.hash==='#arcade')switchDemo();else localize();
 instruments();hud(readInput(0));requestAnimationFrame(frame);
 if(native)sync();
