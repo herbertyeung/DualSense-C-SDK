@@ -39,7 +39,7 @@ struct Frame {
   bool on = false;
   unsigned session = 0, pressed = 0;
   int dpad = DS5_DPAD_NONE, gesture = 0, battery = 0, contacts = 0, fault = 0;
-  bool jack = false, mic = false;
+  bool jack = false, mic = false, pull = false;
   float lx = 0, ly = 0, rx = 0, ry = 0, l = 0, r = 0, x = 0, y = 0, tilt = 0, pitch = 0, level = 0;
 
   std::string json() const {
@@ -49,7 +49,7 @@ struct Frame {
         << ",\"d\":" << dpad << ",\"g\":" << gesture << ",\"battery\":" << battery
         << ",\"n\":" << contacts << ",\"fault\":" << fault << ",\"jack\":" << jack
         << ",\"lx\":" << lx << ",\"ly\":" << ly << ",\"rx\":" << rx << ",\"ry\":" << ry
-        << ",\"l\":" << l << ",\"r\":" << r
+        << ",\"l\":" << l << ",\"r\":" << r << ",\"pull\":" << pull
         << ",\"x\":" << x << ",\"y\":" << y << ",\"tilt\":" << tilt << ",\"pitch\":" << pitch
         << ",\"mic\":" << mic << ",\"level\":" << level << "}";
     return out.str();
@@ -66,6 +66,7 @@ class Link {
     pending_ = next;
     const auto result = frame_;
     frame_.pressed = frame_.gesture = 0;
+    frame_.pull = false;
     frame_.dpad = DS5_DPAD_NONE;
     return result;
   }
@@ -75,6 +76,8 @@ class Link {
     if (now - seen_ > 900ms || !state.on || frame_.session != state.session) pending_ = {};
     else {
       state.pressed |= frame_.pressed;
+      // A short R2 squeeze can start and end between two browser frames.
+      state.pull = frame_.pull || (state.r >= .54f && frame_.r < .54f);
       if (!state.gesture) state.gesture = frame_.gesture;
       if (state.dpad == DS5_DPAD_NONE) state.dpad = frame_.dpad;
     }

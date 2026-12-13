@@ -36,6 +36,12 @@ int main() {
   CHECK(link.exchange(cmd, now).pressed == 0);
   CHECK(link.update(frame, now).actions == 4);
   CHECK(link.update(frame, now).actions == 0);
+  frame.r = .85f;
+  link.update(frame, now);
+  frame.r = 0;
+  link.update(frame, now);
+  CHECK(link.exchange(cmd, now).pull);
+  CHECK(!link.exchange(cmd, now).pull);
   CHECK(link.update(frame, now).mic == 1);
   link.exchange(cmd, now);
   Command arcade;
