@@ -99,6 +99,10 @@ For continuous haptics, call `controller.haptics().stream(render, userData)` or 
 
 ### USB input events
 
+Use `auto pad = DualSense::Controller::watchUsb(context);` to start without a controller. Optionally pass `&info` from enumeration to choose a specific device. In C use `ds5_usb_session_create`, `ds5_usb_session_poll` and `ds5_usb_session_destroy`. Poll on one thread. Only `DS5_EVENT_INPUT` has a valid snapshot. Wait for `DS5_EVENT_CONNECTED` before using outputs. On `DS5_EVENT_DISCONNECTED`, discard borrowed handles and trigger/haptics helpers and stop any separate capture. Reacquire helpers after reconnect. Outputs and capture are never replayed automatically.
+
+While offline, polls rescan USB at most once per 250 ms on the calling thread. The timeout limits input waiting, excluding enumeration and callback time. Matching uses model and serial number when available, otherwise the same HID path. Without a serial number use the same port. Another identical controller on that path may be indistinguishable.
+
 Call `pad.pollEvent(timeoutMs, callback)` or `ds5_poll_event` from one input loop. Each report delivers a `ds5_event` on the calling thread. Read `state`, `pressed`, `released`, `gesture` and `jack_flags` together. The first frame treats held buttons as pressed. A timeout returns `false` in C++ or `DS5_E_TIMEOUT` in C without a callback. For a game loop use zero timeout and drain pending reports. Copy any values needed later. Do not also poll state or process gestures separately for the same device.
 
 ### USB triggers, motion, touch and speaker
@@ -374,6 +378,10 @@ ds5_state_init(&state);
 SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样可以更早发现过期 binding 或未完整初始化的结构体。
 
 ### USB 输入事件
+
+用 `auto pad = DualSense::Controller::watchUsb(context);` 可以在没有手柄时启动。要指定手柄，可将枚举得到的 `&info` 作为第二个参数。C 接口为 `ds5_usb_session_create`、`ds5_usb_session_poll`、`ds5_usb_session_destroy`。在同一线程轮询。只有 `DS5_EVENT_INPUT` 携带有效快照。收到 `DS5_EVENT_CONNECTED` 后再调用输出。收到 `DS5_EVENT_DISCONNECTED` 后丢弃借用的句柄和扳机、触觉辅助对象，停止单独创建的采集。重连后重新获取辅助对象，SDK 不会自动恢复输出或开启麦克风。
+
+离线时在调用线程上每 250 毫秒最多扫描一次。超时只限制输入等待，不包含设备枚举和回调耗时。按型号和序列号匹配，缺少序列号时退回到相同的 HID 路径，建议插回原 USB 口。同型号手柄共用该路径时可能无法区分。
 
 在一个输入循环里调用 `pad.pollEvent(timeoutMs, callback)` 或 `ds5_poll_event`。每帧在调用线程回调一次，直接读取事件的 `state`、`pressed`、`released`、`gesture` 和 `jack_flags`。首帧已按住的按键计作按下。超时不触发回调，C++ 返回 `false`，C 返回 `DS5_E_TIMEOUT`。游戏循环可用零超时读完积压的报文。需要保留的数据请自行复制。同一设备不要再单独轮询状态或重复识别手势。
 

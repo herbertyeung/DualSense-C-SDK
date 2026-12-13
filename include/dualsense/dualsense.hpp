@@ -166,22 +166,23 @@ class Controller {
     throwIfFailed(ds5_open(context, &info, &device_));
   }
 
-  ~Controller() {
-    ds5_close(device_);
-  }
+  ~Controller() { close(); }
 
   Controller(const Controller&) = delete;
   Controller& operator=(const Controller&) = delete;
 
-  Controller(Controller&& other) noexcept : device_(other.device_) {
+  Controller(Controller&& other) noexcept : device_(other.device_), session_(other.session_) {
     other.device_ = nullptr;
+    other.session_ = nullptr;
   }
 
   Controller& operator=(Controller&& other) noexcept {
     if (this != &other) {
-      ds5_close(device_);
+      close();
       device_ = other.device_;
+      session_ = other.session_;
       other.device_ = nullptr;
+      other.session_ = nullptr;
     }
     return *this;
   }
@@ -193,6 +194,12 @@ class Controller {
       }
     }
     throw Error("No USB DualSense controller found");
+  }
+
+  static Controller watchUsb(Context& context, const ds5_device_info* selected = nullptr) {
+    Controller controller;
+    throwIfFailed(ds5_usb_session_create(context.native(), selected, &controller.session_));
+    return controller;
   }
 
   ds5_state state() const {
@@ -221,13 +228,20 @@ class Controller {
 
   template <typename Callback>
   bool pollEvent(uint32_t timeoutMs, Callback&& callback) const {
-    ds5_event event{};
-    const auto result = ds5_poll_event(device_, timeoutMs, [](ds5_device*, const ds5_event* input, void* out) {
-      *static_cast<ds5_event*>(out) = *input;
-    }, &event);
+    struct Pending {
+      ds5_device* device;
+      ds5_event event;
+    } pending{};
+    // Invoke application code outside the C ABI so exceptions stay in the caller.
+    const auto receive = [](ds5_device* device, const ds5_event* input, void* out) {
+      *static_cast<Pending*>(out) = {device, *input};
+    };
+    const auto result = session_ ? ds5_usb_session_poll(session_, timeoutMs, receive, &pending)
+                                 : ds5_poll_event(device_, timeoutMs, receive, &pending);
     if (result == DS5_E_TIMEOUT) return false;
     throwIfFailed(result);
-    callback(event);
+    if (session_) device_ = pending.device;
+    callback(pending.event);
     return true;
   }
 
@@ -428,7 +442,12 @@ class Controller {
   }
 
  private:
-  ds5_device* device_{nullptr};
+  void close() {
+    if (session_) ds5_usb_session_destroy(session_);
+    else ds5_close(device_);
+  }
+  mutable ds5_device* device_{nullptr};
+  ds5_usb_session* session_{nullptr};
 };
 
 }  // namespace DualSense

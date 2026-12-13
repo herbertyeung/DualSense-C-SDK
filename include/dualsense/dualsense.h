@@ -328,7 +328,9 @@ typedef enum ds5_gesture {
 DS5_API ds5_result ds5_get_gesture(ds5_device* device, const ds5_state* state, ds5_gesture* gesture);
 
 typedef enum ds5_event_type {
-  DS5_EVENT_INPUT = 1
+  DS5_EVENT_INPUT = 1,
+  DS5_EVENT_CONNECTED = 2,
+  DS5_EVENT_DISCONNECTED = 3
 } ds5_event_type;
 
 typedef struct ds5_event {
@@ -350,6 +352,19 @@ typedef void (*ds5_event_callback)(ds5_device* device, const ds5_event* event, v
    Gesture detection is included. Do not also feed the snapshot to ds5_get_gesture. */
 DS5_API ds5_result ds5_poll_event(ds5_device* device, uint32_t timeout_ms,
                                   ds5_event_callback callback, void* user_data);
+
+typedef struct ds5_usb_session ds5_usb_session;
+/* Create even without a controller. Pass a USB enumeration result to select one
+   or NULL to bind to the first USB controller found. Keep context alive. */
+DS5_API ds5_result ds5_usb_session_create(ds5_context* context, const ds5_device_info* selected,
+                                          ds5_usb_session** session);
+/* Poll on one thread. Discovery runs on this thread at most every 250 ms while
+   offline. timeout_ms bounds the input wait, not discovery or callback time.
+   Only INPUT carries a snapshot. DISCONNECTED passes a NULL device. Stop any
+   independent capture on disconnect. Never close or retain the borrowed device. */
+DS5_API ds5_result ds5_usb_session_poll(ds5_usb_session* session, uint32_t timeout_ms,
+                                        ds5_event_callback callback, void* user_data);
+DS5_API void ds5_usb_session_destroy(ds5_usb_session* session);
 /* Returns 1 for an active contact, with normalized coordinates from the top left. Otherwise returns 0. */
 DS5_API int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y);
 

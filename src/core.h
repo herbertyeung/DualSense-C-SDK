@@ -11,6 +11,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -69,6 +70,7 @@ struct ds5_device {
   ds5_motion motion;
   ds5_touch_tracker gestures;
   std::atomic_flag dispatching = ATOMIC_FLAG_INIT;
+  bool input_failed = false;
   uint32_t previous_buttons = 0;
   std::array<float, 3> gyro_scale{};
   // Capability queries must not wait for a blocking input read.
@@ -79,6 +81,16 @@ struct ds5_device {
   DWORD input_read_size = 0;
   bool input_read_pending = false;
 };
+
+struct ds5_usb_session {
+  ds5_context* context = nullptr;
+  ds5_device_info selected{};
+  ds5_device* device = nullptr;
+  std::atomic_flag dispatching = ATOMIC_FLAG_INIT;
+  std::chrono::steady_clock::time_point next_scan{};
+};
+
+bool ds5_matches_usb(const ds5_device_info& selected, const ds5_device_info& candidate);
 
 enum class ds5_audio_target { speaker, headphones, haptics };
 struct ds5_haptic_source {

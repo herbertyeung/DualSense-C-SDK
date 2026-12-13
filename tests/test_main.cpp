@@ -311,6 +311,65 @@ static void test_usb_event_dispatch() {
   assert(events[2].gesture == DS5_GESTURE_TAP && events[2].jack_flags == DS5_JACK_HEADPHONES);
 }
 
+static void test_usb_session_selection() {
+  ds5_device_info selected{}, candidate{};
+  ds5_device_info_init(&candidate);
+  candidate.transport = DS5_TRANSPORT_USB;
+  candidate.vendor_id = 0x054c;
+  candidate.product_id = 0x0ce6;
+  candidate.path[0] = 'A';
+  assert(ds5_matches_usb(selected, candidate));
+  selected = candidate;
+  candidate.path[0] = 'B';
+  assert(!ds5_matches_usb(selected, candidate));
+  candidate.serial[0] = selected.serial[0] = 'X';
+  assert(ds5_matches_usb(selected, candidate));
+  candidate.serial[0] = 'Y';
+  assert(!ds5_matches_usb(selected, candidate));
+  candidate = selected;
+  candidate.product_id = 0x0df2;
+  assert(!ds5_matches_usb(selected, candidate));
+  candidate.transport = DS5_TRANSPORT_BLUETOOTH;
+  assert(!ds5_matches_usb({}, candidate));
+  ds5_context context{};
+  ds5_usb_session* session = nullptr;
+  assert(ds5_usb_session_create(nullptr, nullptr, &session) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_usb_session_create(&context, &candidate, &session) == DS5_E_UNSUPPORTED_TRANSPORT);
+  assert(ds5_usb_session_create(&context, &selected, &session) == DS5_OK);
+  session->next_scan = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+  auto unexpected = [](ds5_device*, const ds5_event*, void*) { assert(false); };
+  assert(ds5_usb_session_poll(session, 0, unexpected, nullptr) == DS5_E_TIMEOUT);
+  assert(ds5_usb_session_poll(session, 0, nullptr, nullptr) == DS5_E_INVALID_ARGUMENT);
+  ds5_usb_session_destroy(session);
+  ds5_usb_session_destroy(nullptr);
+}
+
+static void test_usb_session_disconnect() {
+  ds5_context context{};
+  ds5_usb_session* session = nullptr;
+  assert(ds5_usb_session_create(&context, nullptr, &session) == DS5_OK);
+  std::unique_ptr<ds5_usb_session, decltype(&ds5_usb_session_destroy)> owner(session, ds5_usb_session_destroy);
+  auto device = session->device = new ds5_device();
+  device->info.transport = DS5_TRANSPORT_USB;
+  device->input_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  HANDLE writer = nullptr;
+  assert(CreatePipe(&device->handle, &writer, nullptr, 0));
+  uint8_t invalid[64]{};
+  DWORD written = 0;
+  assert(WriteFile(writer, invalid, sizeof(invalid), &written, nullptr));
+  CloseHandle(writer);
+  int calls = 0;
+  auto callback = [](ds5_device* current, const ds5_event* event, void* user) {
+    assert(!current && event->type == DS5_EVENT_DISCONNECTED);
+    ++*static_cast<int*>(user);
+  };
+  assert(ds5_usb_session_poll(session, 0, callback, &calls) == DS5_E_IO && calls == 0);
+  assert(session->device == device);
+  assert(ds5_usb_session_poll(session, 0, callback, &calls) == DS5_OK);
+  assert(calls == 1 && !session->device);
+  assert(ds5_usb_session_poll(session, 0, callback, &calls) == DS5_E_TIMEOUT && calls == 1);
+}
+
 static void test_bluetooth_short_input_report_parser() {
   unsigned char report[10]{};
   report[0] = 0x01;
@@ -1408,6 +1467,8 @@ int main() {
     run_test("usb_battery_status", test_usb_battery_status);
     run_test("usb_poll_reads_one_queued_report_at_a_time", test_usb_poll_reads_one_queued_report_at_a_time);
     run_test("usb_event_dispatch", test_usb_event_dispatch);
+    run_test("usb_session_selection", test_usb_session_selection);
+    run_test("usb_session_disconnect", test_usb_session_disconnect);
     run_test("bluetooth_short_input_report_parser", test_bluetooth_short_input_report_parser);
     run_test("bluetooth_extended_input_report_parser", test_bluetooth_extended_input_report_parser);
     run_test("invalid_input_frames_preserve_state", test_invalid_input_frames_preserve_state);

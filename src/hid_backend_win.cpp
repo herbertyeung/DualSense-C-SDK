@@ -314,6 +314,7 @@ ds5_result ds5_poll_state_timeout(ds5_device* device, uint32_t timeout_ms, ds5_s
     lock.lock();
   }
   ds5_result result = finish_input_read(device, timeout_ms, &buffer, &read);
+  device->input_failed = result == DS5_E_IO;
   if (result != DS5_OK) {
     return result;
   }
