@@ -28,9 +28,9 @@ extern "C" {
 
 #define DS5_STRUCT_VERSION 1u
 #define DS5_VERSION_MAJOR 0u
-#define DS5_VERSION_MINOR 2u
+#define DS5_VERSION_MINOR 3u
 #define DS5_VERSION_PATCH 0u
-#define DS5_VERSION_STRING "0.2.0"
+#define DS5_VERSION_STRING "0.3.0"
 #define DS5_MAX_PATH 260u
 #define DS5_MAX_NAME 128u
 #define DS5_RAW_REPORT_MAX 128u
@@ -306,6 +306,67 @@ DS5_API ds5_result ds5_poll_state(ds5_device* device, ds5_state* state);
 DS5_API ds5_result ds5_poll_state_timeout(ds5_device* device, uint32_t timeout_ms, ds5_state* state);
 /* Nonblocking input poll. Returns DS5_E_TIMEOUT when no input report is ready immediately. */
 DS5_API ds5_result ds5_try_poll_state(ds5_device* device, ds5_state* state);
+/* Converts a snapshot from this USB controller to degrees/second. First use reads factory calibration. */
+DS5_API ds5_result ds5_get_gyro_dps(ds5_device* device, const ds5_state* state, float* x, float* y, float* z);
+/* Feed each USB snapshot in order. Returns a unit quaternion relative to the first
+   snapshot after open/reset. Rotation about gravity can drift. */
+DS5_API ds5_result ds5_get_orientation(ds5_device* device, const ds5_state* state,
+                                       float* w, float* x, float* y, float* z);
+DS5_API void ds5_reset_orientation(ds5_device* device);
+typedef enum ds5_gesture {
+  DS5_GESTURE_NONE = 0,
+  DS5_GESTURE_TAP = 1,
+  DS5_GESTURE_HOLD = 2,
+  DS5_GESTURE_SWIPE_LEFT = 3,
+  DS5_GESTURE_SWIPE_RIGHT = 4,
+  DS5_GESTURE_SWIPE_UP = 5,
+  DS5_GESTURE_SWIPE_DOWN = 6
+} ds5_gesture;
+/* Feed each USB snapshot, including releases. Swipes fire on crossing the
+   threshold and can change direction without lifting after a swipe or hold.
+   A second finger cancels detection until both fingers lift. */
+DS5_API ds5_result ds5_get_gesture(ds5_device* device, const ds5_state* state, ds5_gesture* gesture);
+
+typedef enum ds5_event_type {
+  DS5_EVENT_INPUT = 1,
+  DS5_EVENT_CONNECTED = 2,
+  DS5_EVENT_DISCONNECTED = 3
+} ds5_event_type;
+
+typedef struct ds5_event {
+  uint32_t size;
+  uint32_t version;
+  ds5_event_type type;
+  ds5_state state;
+  uint32_t pressed;
+  uint32_t released;
+  ds5_gesture gesture;
+  uint32_t jack_flags;
+} ds5_event;
+
+/* The event is valid only during the callback. The device is borrowed.
+   Do not close the device or poll again from the callback. */
+typedef void (*ds5_event_callback)(ds5_device* device, const ds5_event* event, void* user_data);
+/* Poll one USB report and dispatch on this thread. Timeout produces no callback.
+   Use a single reader. First report compares buttons against all released.
+   Gesture detection is included. Do not also feed the snapshot to ds5_get_gesture. */
+DS5_API ds5_result ds5_poll_event(ds5_device* device, uint32_t timeout_ms,
+                                  ds5_event_callback callback, void* user_data);
+
+typedef struct ds5_usb_session ds5_usb_session;
+/* Create even without a controller. Pass a USB enumeration result to select one
+   or NULL to bind to the first USB controller found. Keep context alive. */
+DS5_API ds5_result ds5_usb_session_create(ds5_context* context, const ds5_device_info* selected,
+                                          ds5_usb_session** session);
+/* Poll on one thread. Discovery runs on this thread at most every 250 ms while
+   offline. timeout_ms bounds the input wait, not discovery or callback time.
+   Only INPUT carries a snapshot. DISCONNECTED passes a NULL device. Stop any
+   independent capture on disconnect. Never close or retain the borrowed device. */
+DS5_API ds5_result ds5_usb_session_poll(ds5_usb_session* session, uint32_t timeout_ms,
+                                        ds5_event_callback callback, void* user_data);
+DS5_API void ds5_usb_session_destroy(ds5_usb_session* session);
+/* Returns 1 for an active contact, with normalized coordinates from the top left. Otherwise returns 0. */
+DS5_API int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y);
 
 /* Output APIs are implemented for USB transport in v1 and return DS5_E_UNSUPPORTED_TRANSPORT for Bluetooth. */
 /* Sets the RGB lightbar color. */
@@ -318,8 +379,11 @@ DS5_API ds5_result ds5_set_mic_led(ds5_device* device, ds5_mic_led mode);
 DS5_API ds5_result ds5_set_rumble(ds5_device* device, uint8_t left, uint8_t right);
 /* Blocking helper: sets rumble, sleeps for duration_ms, then clears rumble. */
 DS5_API ds5_result ds5_set_haptic_pattern(ds5_device* device, uint8_t left, uint8_t right, uint32_t duration_ms);
-/* Sets one adaptive trigger effect. Pass left_trigger != 0 for L2, 0 for R2. */
+/* L2 if left_trigger != 0, otherwise R2. Travel and force use 0..255.
+   Bounded effects require start < end. Zero force or zero vibration frequency releases resistance. */
 DS5_API ds5_result ds5_set_trigger_effect(ds5_device* device, uint32_t left_trigger, const ds5_trigger_effect* effect);
+/* Ten consecutive travel zones from released to fully pressed. Each force is 0 (off) to 255. */
+DS5_API ds5_result ds5_set_trigger_curve(ds5_device* device, uint32_t left_trigger, const uint8_t* forces, uint32_t count);
 /* Clears rumble, adaptive triggers, and mic LED with one output report. */
 DS5_API ds5_result ds5_reset_feedback(ds5_device* device);
 /* Advanced USB-only escape hatch for callers that need to experiment with HID output reports directly. */
@@ -330,6 +394,43 @@ DS5_API ds5_result ds5_send_raw_output_report(ds5_device* device, const void* by
 DS5_API ds5_result ds5_audio_enumerate_endpoints(ds5_context* context, ds5_audio_endpoint* endpoints, uint32_t capacity, uint32_t* count);
 /* Blocking shared-mode WASAPI playback of PCM data to an explicit endpoint id, or default render endpoint when NULL/empty. */
 DS5_API ds5_result ds5_audio_play_pcm(ds5_context* context, const char* endpoint_id, const void* pcm, uint32_t bytes, const ds5_audio_format* format);
+/* Blocking USB speaker playback. Input is mono 48 kHz signed 16-bit PCM, count in samples.
+   Selects the controller's internal speaker route. Never falls back to a Windows default endpoint. */
+DS5_API ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_t sample_count);
+/* Copies samples and queues playback. DS5_OK means accepted. Query status for worker errors.
+   One asynchronous speaker clip per device. Stop it or wait for completion before starting another. */
+DS5_API ds5_result ds5_play_speaker_pcm_async(ds5_device* device, const int16_t* mono, uint32_t sample_count);
+DS5_API ds5_result ds5_speaker_status(ds5_device* device, uint32_t* playing);
+/* Cancels asynchronous playback and waits for the worker to release its audio client. */
+DS5_API void ds5_stop_speaker(ds5_device* device);
+/* Latest USB report. Poll input first and continue polling during headphone playback. */
+typedef enum ds5_jack_flags {
+  DS5_JACK_HEADPHONES = 1u,
+  DS5_JACK_MICROPHONE = 2u,
+  DS5_JACK_MIC_MUTED = 4u
+} ds5_jack_flags;
+DS5_API ds5_result ds5_get_jack_status(ds5_device* device, uint32_t* flags);
+/* 48 kHz interleaved stereo PCM16. Shares the async speaker slot and its status/stop functions.
+   Fails without detected headphones. Never falls back to the speaker. */
+DS5_API ds5_result ds5_play_headphones_pcm_async(ds5_device* device, const int16_t* stereo, uint32_t frame_count);
+/* USB waveform haptics. Copies 48 kHz interleaved signed PCM16 (left, right).
+   Each frame contains two samples. A four-channel Windows mix is required.
+   Stop classic rumble first. Check status for asynchronous endpoint errors. */
+DS5_API ds5_result ds5_play_haptics_pcm_async(ds5_device* device, const int16_t* stereo, uint32_t frame_count);
+/* Fill up to capacity frames of interleaved 48 kHz PCM16 (left/right) on the audio worker.
+   Return the frame count, or zero to drain and finish. Do not block or call the SDK here.
+   Keep user_data alive until stopped or finished. Use the same status/stop calls as clips. */
+typedef uint32_t (*ds5_haptics_callback)(int16_t* stereo, uint32_t capacity, void* user_data);
+DS5_API ds5_result ds5_haptics_stream_start(ds5_device* device, ds5_haptics_callback callback, void* user_data);
+DS5_API ds5_result ds5_haptics_status(ds5_device* device, uint32_t* playing);
+DS5_API void ds5_stop_haptics(ds5_device* device);
+/* Capture 48 kHz mono PCM16 from this USB controller's input endpoint only.
+   Returns after the client starts. Stop the handle before closing the controller.
+   Callback memory is valid only during the callback. Stop from another thread. */
+DS5_API ds5_result ds5_microphone_start(ds5_device* device, ds5_audio_capture_callback callback,
+                                         void* user_data, ds5_audio_capture** capture);
+/* Reports a worker failure such as disconnection. Stop the handle even after failure. */
+DS5_API ds5_result ds5_audio_capture_status(ds5_audio_capture* capture);
 /* Starts background capture from an explicit endpoint id, or default capture endpoint when NULL/empty. */
 DS5_API ds5_result ds5_audio_capture_start(ds5_context* context, const char* endpoint_id, const ds5_audio_format* preferred_format, ds5_audio_capture_callback callback, void* user_data, ds5_audio_capture** capture);
 /* Stops capture, joins the worker thread, and frees the capture handle. NULL is allowed. */

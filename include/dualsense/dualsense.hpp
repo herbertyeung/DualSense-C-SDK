@@ -7,6 +7,7 @@
 #ifndef DUALSENSE_DUALSENSE_HPP
 #define DUALSENSE_DUALSENSE_HPP
 
+#include <array>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -112,6 +113,12 @@ class AudioCapture {
  public:
   AudioCapture() = default;
 
+  AudioCapture(ds5_device* device, ds5_audio_capture_callback callback, void* userData) {
+    throwIfFailed(ds5_microphone_start(device, callback, userData, &capture_));
+  }
+
+  void check() const { throwIfFailed(ds5_audio_capture_status(capture_)); }
+
   AudioCapture(Context& context,
                const std::string& endpointId,
                const ds5_audio_format& format,
@@ -159,22 +166,23 @@ class Controller {
     throwIfFailed(ds5_open(context, &info, &device_));
   }
 
-  ~Controller() {
-    ds5_close(device_);
-  }
+  ~Controller() { close(); }
 
   Controller(const Controller&) = delete;
   Controller& operator=(const Controller&) = delete;
 
-  Controller(Controller&& other) noexcept : device_(other.device_) {
+  Controller(Controller&& other) noexcept : device_(other.device_), session_(other.session_) {
     other.device_ = nullptr;
+    other.session_ = nullptr;
   }
 
   Controller& operator=(Controller&& other) noexcept {
     if (this != &other) {
-      ds5_close(device_);
+      close();
       device_ = other.device_;
+      session_ = other.session_;
       other.device_ = nullptr;
+      other.session_ = nullptr;
     }
     return *this;
   }
@@ -186,6 +194,12 @@ class Controller {
       }
     }
     throw Error("No USB DualSense controller found");
+  }
+
+  static Controller watchUsb(Context& context, const ds5_device_info* selected = nullptr) {
+    Controller controller;
+    throwIfFailed(ds5_usb_session_create(context.native(), selected, &controller.session_));
+    return controller;
   }
 
   ds5_state state() const {
@@ -212,6 +226,69 @@ class Controller {
     return true;
   }
 
+  template <typename Callback>
+  bool pollEvent(uint32_t timeoutMs, Callback&& callback) const {
+    struct Pending {
+      ds5_device* device;
+      ds5_event event;
+    } pending{};
+    // Invoke application code outside the C ABI so exceptions stay in the caller.
+    const auto receive = [](ds5_device* device, const ds5_event* input, void* out) {
+      *static_cast<Pending*>(out) = {device, *input};
+    };
+    const auto result = session_ ? ds5_usb_session_poll(session_, timeoutMs, receive, &pending)
+                                 : ds5_poll_event(device_, timeoutMs, receive, &pending);
+    if (result == DS5_E_TIMEOUT) return false;
+    throwIfFailed(result);
+    if (session_) device_ = pending.device;
+    callback(pending.event);
+    return true;
+  }
+
+  struct Gyroscope {
+    float x, y, z;
+  };
+
+  Gyroscope gyroDps(const ds5_state& state) const {
+    Gyroscope rate{};
+    throwIfFailed(ds5_get_gyro_dps(device_, &state, &rate.x, &rate.y, &rate.z));
+    return rate;
+  }
+
+  struct Quaternion {
+    float w, x, y, z;
+  };
+
+  Quaternion orientation(const ds5_state& state) const {
+    Quaternion pose{};
+    throwIfFailed(ds5_get_orientation(device_, &state, &pose.w, &pose.x, &pose.y, &pose.z));
+    return pose;
+  }
+
+  void resetOrientation() const { ds5_reset_orientation(device_); }
+
+  ds5_gesture gesture(const ds5_state& state) const {
+    ds5_gesture event = DS5_GESTURE_NONE;
+    throwIfFailed(ds5_get_gesture(device_, &state, &event));
+    return event;
+  }
+
+  struct Contact {
+    bool active;
+    uint8_t id;
+    float x, y;
+  };
+
+  static std::array<Contact, 2> touchpad(const ds5_state& state) {
+    std::array<Contact, 2> contacts{};
+    for (size_t index = 0; index < contacts.size(); ++index) {
+      auto& finger = contacts[index];
+      finger.id = state.touch[index].id;
+      finger.active = ds5_touch_coordinates(&state.touch[index], &finger.x, &finger.y) != 0;
+    }
+    return contacts;
+  }
+
   ds5_capabilities capabilities() const {
     ds5_capabilities capabilities{};
     ds5_capabilities_init(&capabilities);
@@ -227,6 +304,18 @@ class Controller {
    public:
     explicit Haptics(ds5_device* device) : device_(device) {}
     void rumble(uint8_t left, uint8_t right) const { throwIfFailed(ds5_set_rumble(device_, left, right)); }
+    void playAsync(const int16_t* stereo, uint32_t frameCount) const {
+      throwIfFailed(ds5_play_haptics_pcm_async(device_, stereo, frameCount));
+    }
+    void stream(ds5_haptics_callback callback, void* userData = nullptr) const {
+      throwIfFailed(ds5_haptics_stream_start(device_, callback, userData));
+    }
+    bool playing() const {
+      uint32_t active = 0;
+      throwIfFailed(ds5_haptics_status(device_, &active));
+      return active != 0;
+    }
+    void stop() const { ds5_stop_haptics(device_); }
     void pattern(uint8_t left, uint8_t right, uint32_t duration_ms) const { throwIfFailed(ds5_set_haptic_pattern(device_, left, right, duration_ms)); }
    private:
     ds5_device* device_;
@@ -274,6 +363,66 @@ class Controller {
     ds5_device* device_;
   };
 
+  class Trigger {
+   public:
+    Trigger(ds5_device* device, bool left) : device_(device), left_(left) {}
+    void resistance(float force, float start = 0.0f) const {
+      Triggers(device_).setResistance(left_, unit(start), unit(force));
+    }
+    void section(float start, float end, float force) const {
+      Triggers(device_).setEffect(left_, Triggers::sectionResistance(unit(start), unit(end), unit(force)));
+    }
+    void breakpoint(float start, float end, float force) const {
+      Triggers(device_).setEffect(left_, Triggers::weapon(unit(start), unit(end), unit(force)));
+    }
+    void vibration(float force, uint8_t hz, float start = 0.0f, float end = 1.0f) const {
+      Triggers(device_).setEffect(left_, Triggers::vibration(unit(start), unit(end), unit(force), hz));
+    }
+    void curve(const std::array<float, 10>& forces) const {
+      uint8_t levels[10]{};
+      for (size_t index = 0; index < forces.size(); ++index) levels[index] = unit(forces[index]);
+      throwIfFailed(ds5_set_trigger_curve(device_, left_, levels, 10));
+    }
+    void off() const { Triggers(device_).off(left_); }
+
+   private:
+    static uint8_t unit(float value) {
+      if (!(value >= 0.0f && value <= 1.0f)) throw Error("Trigger values must be in [0, 1]");
+      return static_cast<uint8_t>(value * 255.0f + 0.5f);
+    }
+    ds5_device* device_;
+    bool left_;
+  };
+
+  Trigger leftTrigger() const { return Trigger(device_, true); }
+  Trigger rightTrigger() const { return Trigger(device_, false); }
+  void playSpeaker(const int16_t* mono, uint32_t sampleCount) const {
+    throwIfFailed(ds5_play_speaker_pcm(device_, mono, sampleCount));
+  }
+  void playSpeakerAsync(const int16_t* mono, uint32_t sampleCount) const {
+    throwIfFailed(ds5_play_speaker_pcm_async(device_, mono, sampleCount));
+  }
+  bool speakerPlaying() const {
+    uint32_t playing = 0;
+    throwIfFailed(ds5_speaker_status(device_, &playing));
+    return playing != 0;
+  }
+  void stopSpeaker() const { ds5_stop_speaker(device_); }
+  struct Jack {
+    bool headphones, microphone, micMuted;
+  };
+  Jack jack() const {
+    uint32_t flags = 0;
+    throwIfFailed(ds5_get_jack_status(device_, &flags));
+    return {(flags & DS5_JACK_HEADPHONES) != 0, (flags & DS5_JACK_MICROPHONE) != 0,
+            (flags & DS5_JACK_MIC_MUTED) != 0};
+  }
+  void playHeadphonesAsync(const int16_t* stereo, uint32_t frameCount) const {
+    throwIfFailed(ds5_play_headphones_pcm_async(device_, stereo, frameCount));
+  }
+  AudioCapture microphone(ds5_audio_capture_callback callback, void* userData = nullptr) const {
+    return AudioCapture(device_, callback, userData);
+  }
   Haptics haptics() const { return Haptics(device_); }
   Triggers triggers() const { return Triggers(device_); }
   void setPlayerLeds(uint8_t mask) const {
@@ -293,7 +442,12 @@ class Controller {
   }
 
  private:
-  ds5_device* device_{nullptr};
+  void close() {
+    if (session_) ds5_usb_session_destroy(session_);
+    else ds5_close(device_);
+  }
+  mutable ds5_device* device_{nullptr};
+  ds5_usb_session* session_{nullptr};
 };
 
 }  // namespace DualSense

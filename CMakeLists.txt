@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(dualsense_sdk VERSION 0.2.0 LANGUAGES C CXX)
+project(dualsense_sdk VERSION 0.3.0 LANGUAGES C CXX)
 
 option(DS5_BUILD_SHARED "Build dualsense shared library" ON)
 option(DS5_BUILD_TESTS "Build dualsense tests" ON)
@@ -75,6 +75,9 @@ if(DS5_BUILD_SAMPLES)
 
   add_executable(cpp_sample samples/cpp_sample.cpp)
   target_link_libraries(cpp_sample PRIVATE dualsense_static)
+
+  add_executable(usb_events samples/usb_events.cpp)
+  target_link_libraries(usb_events PRIVATE dualsense_static)
 endif()
 
 if(DS5_BUILD_TESTS)
@@ -113,8 +116,11 @@ if(DS5_BUILD_SHARED)
   )
 endif()
 install(DIRECTORY docs/ DESTINATION ${CMAKE_INSTALL_DOCDIR})
-install(DIRECTORY samples/ DESTINATION ${CMAKE_INSTALL_DATADIR}/dualsense/samples)
-install(FILES README.md CHANGELOG.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+install(DIRECTORY samples/ DESTINATION ${CMAKE_INSTALL_DATADIR}/dualsense/samples
+  PATTERN "bin" EXCLUDE
+  PATTERN "obj" EXCLUDE
+)
+install(FILES README.md CHANGELOG.md LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
 install(EXPORT dualsenseTargets
   FILE DualSenseTargets.cmake
   NAMESPACE DualSense::

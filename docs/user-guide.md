@@ -36,7 +36,7 @@ Useful build options:
 | --- | --- | --- |
 | `DS5_BUILD_SHARED` | `ON` | Builds `dualsense.dll` in addition to the static library. |
 | `DS5_BUILD_TESTS` | `ON` | Builds `dualsense_tests`. |
-| `DS5_BUILD_SAMPLES` | `ON` | Builds `c_api_sample` and `cpp_sample`. |
+| `DS5_BUILD_SAMPLES` | `ON` | Builds `c_api_sample`, `cpp_sample` and `usb_events`. |
 | `DS5_BUILD_TOOLS` | `ON` | Builds `dualsense_diag` and `dualsense_ship_demo`. |
 
 ### Install And Consume
@@ -81,7 +81,8 @@ The C++ wrapper is declared in `include/dualsense/dualsense.hpp`.
 - `DualSense::Controller` owns `ds5_device`.
 - `DualSense::Error` is thrown when a wrapped C call fails.
 - `DualSense::runtimeVersion()` and `DualSense::runtimeVersionString()` expose runtime SDK version details.
-- `Controller::haptics()` exposes `rumble` and `pattern`.
+- `Controller::haptics()` exposes `rumble` and `pattern` for classic vibration. For USB waveform haptics, call `controller.haptics().playAsync(stereo, frames)`, then `playing()` or `stop()` on the same helper. Each frame is a left/right pair of signed 16-bit samples at 48 kHz. The SDK copies the clip. Stop rumble first with `rumble(0, 0)`. Speaker playback can run independently.
+- C equivalents are `ds5_play_haptics_pcm_async`, `ds5_haptics_status` and `ds5_stop_haptics`. Check status even after a successful start. Windows must expose four channels at 48 kHz on this controller, otherwise status returns `DS5_E_DEVICE_CAPABILITY`. Feedback reset also stops waveform haptics.
 - `Controller::triggers()` exposes `setEffect`, `setResistance`, and `off`.
 - The wrapper also exposes lightbar, player LEDs, mic LED, raw output, capabilities, capability checks, state polling, audio endpoint enumeration/playback, capture lifetime, and feedback reset helpers.
 
@@ -93,6 +94,42 @@ ds5_state_init(&state);
 ```
 
 The SDK validates `version == DS5_STRUCT_VERSION` for public input structs. This catches stale bindings and partially initialized structs early.
+
+For continuous haptics, call `controller.haptics().stream(render, userData)` or `ds5_haptics_stream_start`. The audio worker requests at most 480 stereo frames per callback. Fill the left/right PCM16 pairs and return the number of frames written. Return zero to finish, or fill with zeros to keep the stream alive. Avoid blocking or calling the SDK in the callback. Clips and streams share the haptic output.
+
+The worker keeps the `userData` pointer after `stream()` returns. Keep the object it points to alive until playback finishes or `stop()` (`ds5_stop_haptics` in C) returns. If you pass a local variable's address, stop the stream before leaving its scope.
+
+### USB input events
+
+Run `samples/usb_events.cpp` to try reconnection and input. The default mode reads input only. Use Triangle to reset orientation and Options or Ctrl+C to exit.
+
+```powershell
+cmake --build build-vs2026 --config Release --target usb_events
+.\build-vs2026\Release\usb_events.exe --once
+.\build-vs2026\Release\usb_events.exe
+```
+
+`--once` exits after one report or a five-second wait. With `--effects`, Cross starts a one-second haptics stream, Square plays a short tone through connected headphones or the speaker, and holding R1 enables lights and trigger resistance. With `--mic`, holding Create captures microphone frames and counts them without saving audio. Release all buttons after reconnecting before starting an effect or capture.
+
+Use `auto pad = DualSense::Controller::watchUsb(context);` to start without a controller. Optionally pass `&info` from enumeration to choose a specific device. In C use `ds5_usb_session_create`, `ds5_usb_session_poll` and `ds5_usb_session_destroy`. Poll on one thread. Only `DS5_EVENT_INPUT` has a valid snapshot. Wait for `DS5_EVENT_CONNECTED` before using outputs. On `DS5_EVENT_DISCONNECTED`, discard borrowed handles and trigger/haptics helpers and stop any separate capture. Reacquire helpers after reconnect. Outputs and capture are never replayed automatically.
+
+While offline, polls rescan USB at most once per 250 ms on the calling thread. The timeout limits input waiting, excluding enumeration and callback time. Matching uses model and serial number when available, otherwise the same HID path. Without a serial number use the same port. Another identical controller on that path may be indistinguishable.
+
+Call `pad.pollEvent(timeoutMs, callback)` or `ds5_poll_event` from one input loop. Each report delivers a `ds5_event` on the calling thread. Read `state`, `pressed`, `released`, `gesture` and `jack_flags` together. The first frame treats held buttons as pressed. A timeout returns `false` in C++ or `DS5_E_TIMEOUT` in C without a callback. For a game loop use zero timeout and drain pending reports. Copy any values needed later. Do not also poll state or process gestures separately for the same device.
+
+### USB triggers, motion, touch and speaker
+
+Pass every report, including releases, to `controller.gesture(state)` or `ds5_get_gesture` once per controller. A tap fires on release within 250 ms. A hold fires once at 500 ms. Both allow 64 touch units of movement. A swipe fires after 240 units on its dominant axis, including after a hold. Continuing in the same direction produces no repeats. Change direction or lift to start a new swipe. A second finger, contact ID change or gap over 100 ms cancels tracking until release. Use `touchpad(state)` for both contacts.
+
+With an open USB `controller`, use `controller.leftTrigger().resistance(0.3f)` or `controller.rightTrigger().vibration(0.25f, 24)`. Call `controller.triggers().off()` to release both. Positions and forces in these C++ helpers range from 0 to 1. `section` and `breakpoint` take start, end and force. `curve` takes ten force values in travel order. The C equivalents use 0–255 with `ds5_set_trigger_effect` and `ds5_set_trigger_curve`.
+
+Pass the same USB snapshot to `controller.gyroDps(state)` and `controller.touchpad(state)`. The first gyro call reads factory calibration. Each active contact has an ID and normalized coordinates from the top left. C callers use `ds5_get_gyro_dps` and `ds5_touch_coordinates`.
+
+Call `controller.orientation(state)` for each USB report in order. It returns a unit quaternion `{w, x, y, z}` relative to the first sample. Hold still for the first reading. The SDK combines calibrated angular rates and gravity, ignores duplicate timestamps and skips integration across gaps over 100 ms. Rotation about gravity can drift. Call `controller.resetOrientation()` to use the next sample as zero. C callers use `ds5_get_orientation` and `ds5_reset_orientation`.
+
+`controller.playSpeakerAsync(samples, count)` copies mono 48 kHz signed 16-bit PCM and returns after starting a worker. Count samples, not bytes. Check `speakerPlaying()` for completion or playback errors. Call `stopSpeaker()` before replacing an active clip. Closing the controller joins the worker. C equivalents are `ds5_play_speaker_pcm_async`, `ds5_speaker_status` and `ds5_stop_speaker`.
+
+`controller.playSpeaker(samples, count)` and `ds5_play_speaker_pcm` block until playback finishes. Both modes select the matching USB speaker, route audio away from the headphone jack and set the controller's speaker level. Windows volume and mute remain unchanged.
 
 ### Minimal C Example
 
@@ -171,8 +208,8 @@ The repository version of this example is `samples/cpp_sample.cpp`.
 | Adaptive triggers | Yes | No for v1 Bluetooth | `ds5_set_trigger_effect`. |
 | Raw output reports | Yes | No for v1 Bluetooth | Advanced use only. |
 | Speaker playback | Yes, via Windows audio endpoint | Not in v1 scope | Use explicit endpoint ID from `ds5_audio_enumerate_endpoints`. |
-| Microphone capture | Yes, via Windows audio endpoint | Not in v1 scope | Use `ds5_audio_capture_start`. |
-| Headset jack routing | Hardware/Windows endpoint dependent | Not in v1 scope | The library enumerates matching endpoints; it does not change Windows defaults. |
+| Microphone capture | Yes, via Windows audio endpoint | Not in v1 scope | `auto mic = controller.microphone(callback, userData)` or `ds5_microphone_start` selects the USB controller input. |
+| Headset jack routing | Requires USB input reports | Not in v1 scope | After polling, `controller.jack()` reports headphones, external mic and mic mute. Use `playHeadphonesAsync(stereo, frames)` for 48 kHz PCM16 left/right pairs. |
 
 ### Diagnostic and Demo Commands
 
@@ -213,6 +250,10 @@ Play a PCM 16-bit WAV file on the first matching render endpoint:
 ```powershell
 .\build-vs2026\Debug\dualsense_diag.exe --play-wav .\build-vs2026\Debug\narration_dualsense.wav
 ```
+
+Keep polling during headphone playback to detect removal. The C functions are `ds5_get_jack_status` and `ds5_play_headphones_pcm_async`. Missing headphones return `DS5_E_NOT_FOUND`. Headphones share the speaker slot, including `speakerPlaying()` and `stopSpeaker()`. Windows defaults and levels stay unchanged.
+
+For in-app capture, request microphone permission first. Keep the object returned by `controller.microphone(callback, userData)` alive for the session. The callback receives 48 kHz mono PCM16, including silent frames. Its buffer expires on return. Use `mic.check()` to detect a disconnected endpoint. Destroy the object outside the callback before closing the controller. In C use `ds5_audio_capture_status` and `ds5_audio_capture_stop`. The controller helper fails if the matching input is unavailable. Only the generic `ds5_audio_capture_start` uses the system default for an empty endpoint ID.
 
 Capture from the first matching microphone endpoint for one second:
 
@@ -289,7 +330,7 @@ ctest --test-dir build-nmake --output-on-failure
 | --- | --- | --- |
 | `DS5_BUILD_SHARED` | `ON` | 除静态库外，也构建 `dualsense.dll`。 |
 | `DS5_BUILD_TESTS` | `ON` | 构建 `dualsense_tests`。 |
-| `DS5_BUILD_SAMPLES` | `ON` | 构建 `c_api_sample` 和 `cpp_sample`。 |
+| `DS5_BUILD_SAMPLES` | `ON` | 构建 `c_api_sample`、`cpp_sample` 和 `usb_events`。 |
 | `DS5_BUILD_TOOLS` | `ON` | 构建 `dualsense_diag` 和 `dualsense_ship_demo`。 |
 
 ### 安装和下游集成
@@ -334,7 +375,8 @@ C++ 封装声明在 `include/dualsense/dualsense.hpp`。
 - `DualSense::Controller` 持有 `ds5_device`。
 - 被封装的 C 调用失败时抛出 `DualSense::Error`。
 - `DualSense::runtimeVersion()` 和 `DualSense::runtimeVersionString()` 暴露运行时 SDK 版本。
-- `Controller::haptics()` 提供 `rumble` 和 `pattern`。
+- `Controller::haptics()` 的 `rumble` 和 `pattern` 控制普通震动。USB 波形触觉用 `controller.haptics().playAsync(stereo, frames)`，通过同一对象的 `playing()` 和 `stop()` 查询、停止。每帧包含左、右两个有符号 16 位采样值，采样率 48 kHz。SDK 会复制数据。请先用 `rumble(0, 0)` 停止普通震动。扬声器可独立播放。
+- 对应 C 接口为 `ds5_play_haptics_pcm_async`、`ds5_haptics_status`、`ds5_stop_haptics`。启动成功后仍要查询状态。如果 Windows 没有为这只手柄提供 48 kHz 四声道格式，状态会返回 `DS5_E_DEVICE_CAPABILITY`。重置反馈也会停止波形触觉。
 - `Controller::triggers()` 提供 `setEffect`、`setResistance` 和 `off`。
 - 这层封装还提供光条、玩家灯、麦克风灯、raw output、能力查询、能力检查、状态轮询、音频 endpoint 枚举/播放、采集生命周期和反馈复位辅助函数。
 
@@ -346,6 +388,57 @@ ds5_state_init(&state);
 ```
 
 SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样可以更早发现过期 binding 或未完整初始化的结构体。
+
+### USB 输入事件
+
+`samples/usb_events.cpp` 演示输入与自动重连。示例默认只读。按 △ 重新定零姿态，按 Options 或 Ctrl+C 退出。
+
+```powershell
+cmake --build build-vs2026 --config Release --target usb_events
+.\build-vs2026\Release\usb_events.exe --once
+.\build-vs2026\Release\usb_events.exe
+```
+
+`--once` 读取一帧后退出，最长等待约 5 秒。添加 `--effects` 后，按 × 播放一秒触觉流，按 □ 从已连接的耳机或内置扬声器播放短音，按住 R1 开启灯光和扳机阻力。添加 `--mic` 后，按住 Create 才会采集麦克风音频，只统计帧数，不保存音频。重连后先松开所有按键，再触发反馈或采集。
+
+```cpp
+DualSense::Context context;
+auto pad = DualSense::Controller::watchUsb(context);
+bool running = true;
+while (running) {
+  pad.pollEvent(16, [&](const ds5_event& event) {
+    if (event.type != DS5_EVENT_INPUT) return;
+    if (event.pressed & DS5_BUTTON_OPTIONS) running = false;
+    if (event.gesture == DS5_GESTURE_TAP) pad.resetOrientation();
+    const auto pose = pad.orientation(event.state);
+    // 在这里将 pose 交给应用。
+  });
+}
+```
+
+用 `auto pad = DualSense::Controller::watchUsb(context);` 可以在没有手柄时启动。要指定手柄，可将枚举得到的 `&info` 作为第二个参数。C 接口为 `ds5_usb_session_create`、`ds5_usb_session_poll`、`ds5_usb_session_destroy`。在同一线程轮询。只有 `DS5_EVENT_INPUT` 携带有效快照。收到 `DS5_EVENT_CONNECTED` 后再调用输出。收到 `DS5_EVENT_DISCONNECTED` 后丢弃借用的句柄和扳机、触觉辅助对象，停止单独创建的采集。重连后重新获取辅助对象，SDK 不会自动恢复输出或开启麦克风。
+
+离线时在调用线程上每 250 毫秒最多扫描一次。超时只限制输入等待，不包含设备枚举和回调耗时。按型号和序列号匹配，缺少序列号时退回到相同的 HID 路径，建议插回原 USB 口。同型号手柄共用该路径时可能无法区分。
+
+在一个输入循环里调用 `pad.pollEvent(timeoutMs, callback)` 或 `ds5_poll_event`。每帧在调用线程回调一次，直接读取事件的 `state`、`pressed`、`released`、`gesture` 和 `jack_flags`。首帧已按住的按键计作按下。超时不触发回调，C++ 返回 `false`，C 返回 `DS5_E_TIMEOUT`。游戏循环可用零超时读完积压的报文。需要保留的数据请自行复制。同一设备不要再单独轮询状态或重复识别手势。
+
+### USB 扳机、陀螺仪、触摸板和扬声器
+
+打开 USB 手柄后，调用 `controller.leftTrigger().resistance(0.3f)` 设置左侧阻力，或用 `controller.rightTrigger().vibration(0.25f, 24)` 设置右侧振动。用 `controller.triggers().off()` 解除两侧效果。C++ 快捷方法的位置和力度范围为 0–1。`section` 和 `breakpoint` 依次接收起点、终点、力度，`curve` 按行程顺序接收十个力度值。C 接口 `ds5_set_trigger_effect` 和 `ds5_set_trigger_curve` 使用 0–255。
+
+同一帧可以同时传给 `controller.gyroDps(state)` 和 `controller.touchpad(state)`。首次读取角速度时会查询出厂校准数据，单位为度/秒。触点以左上角为原点，坐标范围为 0–1，使用前检查 `active`。对应的 C 接口为 `ds5_get_gyro_dps` 和 `ds5_touch_coordinates`。
+
+持续触觉用 `controller.haptics().stream(render, userData)` 或 `ds5_haptics_stream_start`。音频线程每次请求最多 480 帧，按左右交错顺序填入 48 kHz PCM16，返回实际写入的帧数。返回 0 表示结束，暂时无需振动时填零并返回帧数。回调内不要阻塞或调用 SDK。触觉片段与触觉流共用一个播放通道。
+
+`stream()` 返回后，音频线程仍会使用 `userData` 指针。请等播放结束，或等 `stop()`（C 接口为 `ds5_stop_haptics`）返回后，再释放该指针指向的对象。如果传入局部变量的地址，请在离开作用域之前停止触觉流。
+
+每只手柄每帧调用一次 `controller.gesture(state)` 或 `ds5_get_gesture`，包括抬手帧。轻点在 250 毫秒内抬手时触发，长按满 500 毫秒触发一次，两者允许移动 64 个原始坐标单位。沿主方向移动 240 个单位即触发滑动，长按后也可以直接滑动。同方向持续移动不会重复触发，换向或抬手后可以再次触发。出现第二根手指、触点 ID 改变或帧间隔超过 100 毫秒会暂停识别直到抬手。双指坐标仍可通过 `touchpad(state)` 读取。
+
+按顺序将每帧 USB 输入传给 `controller.orientation(state)`，返回相对首帧的单位四元数 `{w, x, y, z}`。首帧尽量保持静止。SDK 根据校准后的角速度和重力估算姿态，忽略重复时间戳，帧间隔超过 100 毫秒时跳过该段积分。绕重力方向旋转可能漂移，调用 `controller.resetOrientation()` 后用下一帧重新定零。对应 C 接口为 `ds5_get_orientation` 和 `ds5_reset_orientation`。
+
+`controller.playSpeakerAsync(samples, count)` 复制 48 kHz 单声道有符号 16 位 PCM 并启动后台播放，长度按采样点计。用 `speakerPlaying()` 检查播放状态和错误，更换正在播放的片段前调用 `stopSpeaker()`。关闭手柄会等待后台线程退出。对应 C 接口为 `ds5_play_speaker_pcm_async`、`ds5_speaker_status` 和 `ds5_stop_speaker`。
+
+`controller.playSpeaker(samples, count)` 和 `ds5_play_speaker_pcm` 等待播放结束才返回。两种模式都匹配同一只 USB 手柄，将音频从耳机孔切到内置扬声器并设置手柄扬声器电平，保留 Windows 音量和静音设置。
 
 ### 最小 C 示例
 
@@ -424,8 +517,8 @@ int main() {
 | 自适应扳机 | 支持 | v1 Bluetooth 不支持 | `ds5_set_trigger_effect`。 |
 | 原始输出 report | 支持 | v1 Bluetooth 不支持 | 仅建议高级用途使用。 |
 | 扬声器播放 | 支持，通过 Windows 音频 endpoint | 不在 v1 范围内 | 使用 `ds5_audio_enumerate_endpoints` 返回的明确 endpoint id。 |
-| 麦克风采集 | 支持，通过 Windows 音频 endpoint | 不在 v1 范围内 | 使用 `ds5_audio_capture_start`。 |
-| 耳机孔路由 | 取决于硬件和 Windows endpoint | 不在 v1 范围内 | 库只枚举匹配 endpoint，不会切换 Windows 默认设备。 |
+| 麦克风采集 | 支持，通过 Windows 音频 endpoint | 不在 v1 范围内 | `auto mic = controller.microphone(callback, userData)` 或 `ds5_microphone_start` 匹配当前 USB 手柄。 |
+| 耳机孔路由 | 需轮询 USB 输入 | 不在 v1 范围内 | 轮询后用 `controller.jack()` 读取耳机、外接麦克风及静音状态。用 `playHeadphonesAsync(stereo, frames)` 播放 48 kHz 左右交错 PCM16。 |
 
 ### 诊断和演示命令
 
@@ -466,6 +559,10 @@ int main() {
 ```powershell
 .\build-vs2026\Debug\dualsense_diag.exe --play-wav .\build-vs2026\Debug\narration_dualsense.wav
 ```
+
+应用内采集前请先取得麦克风授权。保留 `controller.microphone(callback, userData)` 返回的对象，回调会收到含静音帧的 48 kHz 单声道 PCM16，缓冲区只在回调内有效。用 `mic.check()` 检查断连，在回调线程之外销毁采集对象，再关闭手柄。C 接口为 `ds5_audio_capture_status` 和 `ds5_audio_capture_stop`。找不到对应手柄输入时会报错。只有通用接口 `ds5_audio_capture_start` 在端点 ID 为空时使用系统默认设备。
+
+耳机播放期间继续轮询输入以检测拔出。对应 C 接口为 `ds5_get_jack_status` 和 `ds5_play_headphones_pcm_async`。未插耳机时返回 `DS5_E_NOT_FOUND`。耳机和扬声器共用播放通道，通过 `speakerPlaying()` 和 `stopSpeaker()` 查询及停止，不修改系统默认设备或音量。
 
 从第一个匹配的麦克风 endpoint 采集一秒：
 

@@ -1,22 +1,12 @@
 #include <dualsense/dualsense.h>
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
-#include <endpointvolume.h>
-#include <mmdeviceapi.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <atomic>
 #include <chrono>
-#include <cstring>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <iterator>
 #include <string>
 #include <thread>
 #include <vector>
@@ -25,93 +15,10 @@
 
 namespace {
 
-template <typename T>
-class ComPtr {
- public:
-  ~ComPtr() { reset(); }
-  T** put() {
-    reset();
-    return &ptr_;
-  }
-  T* get() const { return ptr_; }
-  T* operator->() const { return ptr_; }
-  void reset() {
-    if (ptr_) {
-      ptr_->Release();
-      ptr_ = nullptr;
-    }
-  }
-
- private:
-  T* ptr_ = nullptr;
-};
-
 void print_result(ds5_result result) {
   if (result != DS5_OK) {
     std::cerr << "error: " << ds5_get_last_error() << " (" << result << ")\n";
   }
-}
-
-std::wstring utf8_to_wide(const char* value) {
-  if (!value) {
-    return {};
-  }
-  const int required = MultiByteToWideChar(CP_UTF8, 0, value, -1, nullptr, 0);
-  if (required <= 1) {
-    return {};
-  }
-  std::wstring result(static_cast<size_t>(required - 1), L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, value, -1, &result[0], required);
-  return result;
-}
-
-void make_render_endpoint_audible(const ds5_audio_endpoint& endpoint) {
-  HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  const bool owns_com = SUCCEEDED(com_hr);
-  if (FAILED(com_hr) && com_hr != RPC_E_CHANGED_MODE) {
-    std::cerr << "warning: failed to initialize COM for endpoint volume\n";
-    return;
-  }
-
-  ComPtr<IMMDeviceEnumerator> enumerator;
-  HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
-                                reinterpret_cast<void**>(enumerator.put()));
-  if (FAILED(hr)) {
-    std::cerr << "warning: failed to create audio endpoint enumerator\n";
-    if (owns_com) CoUninitialize();
-    return;
-  }
-
-  ComPtr<IMMDevice> device;
-  const std::wstring id = utf8_to_wide(endpoint.id);
-  hr = enumerator->GetDevice(id.c_str(), device.put());
-  if (FAILED(hr)) {
-    std::cerr << "warning: failed to open render endpoint for volume control\n";
-    if (owns_com) CoUninitialize();
-    return;
-  }
-
-  ComPtr<IAudioEndpointVolume> volume;
-  hr = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(volume.put()));
-  if (FAILED(hr)) {
-    std::cerr << "warning: failed to open endpoint volume control\n";
-    if (owns_com) CoUninitialize();
-    return;
-  }
-
-  BOOL muted = FALSE;
-  float level = 0.0f;
-  volume->GetMute(&muted);
-  volume->GetMasterVolumeLevelScalar(&level);
-  std::cout << "endpoint volume before playback: mute=" << (muted ? "yes" : "no")
-            << " volume=" << static_cast<int>(level * 100.0f) << "%\n";
-  volume->SetMute(FALSE, nullptr);
-  if (level < 0.90f) {
-    volume->SetMasterVolumeLevelScalar(1.0f, nullptr);
-    std::cout << "endpoint volume set to 100% for playback test\n";
-  }
-
-  if (owns_com) CoUninitialize();
 }
 
 void print_state_line(const ds5_state& state) {
@@ -198,12 +105,10 @@ void configure_internal_speaker(ds5_context* context, const std::vector<ds5_devi
 
 std::vector<int16_t> make_tone(uint32_t sample_rate, uint32_t duration_ms) {
   const uint32_t frames = sample_rate * duration_ms / 1000u;
-  std::vector<int16_t> pcm(frames * 2u);
+  std::vector<int16_t> pcm(frames);
   for (uint32_t i = 0; i < frames; ++i) {
     const double t = static_cast<double>(i) / static_cast<double>(sample_rate);
-    const int16_t sample = static_cast<int16_t>(std::sin(t * 880.0 * 6.283185307179586) * 22000.0);
-    pcm[i * 2u + 0u] = sample;
-    pcm[i * 2u + 1u] = sample;
+    pcm[i] = static_cast<int16_t>(std::sin(t * 880.0 * 6.283185307179586) * 3900.0);
   }
   return pcm;
 }
@@ -428,22 +333,25 @@ int main(int argc, char** argv) {
     if (argc > 2) {
       duration_ms = static_cast<uint32_t>(std::max(100, std::stoi(argv[2])));
     }
-    for (const auto& endpoint : endpoints) {
-      if (!endpoint.is_capture) {
-        make_render_endpoint_audible(endpoint);
-        configure_internal_speaker(context, devices);
-        std::cout << "Playing " << duration_ms << "ms tone on " << endpoint.name << "\n";
-        ds5_audio_format format{};
-        ds5_audio_format_init(&format, 48000u, 2u, 16u);
-        auto tone = make_tone(format.sample_rate, duration_ms);
-        result = ds5_audio_play_pcm(context, endpoint.id, tone.data(), static_cast<uint32_t>(tone.size() * sizeof(int16_t)), &format);
-        print_result(result);
-        if (result == DS5_OK) {
-          std::cout << "tone playback completed\n";
-        }
-        break;
-      }
+    const auto usb = std::find_if(devices.begin(), devices.end(), [](const ds5_device_info& info) {
+      return info.transport == DS5_TRANSPORT_USB;
+    });
+    ds5_device* device = nullptr;
+    if (usb == devices.end()) {
+      std::cerr << "Connect a USB DualSense to play the test tone.\n";
+      ds5_shutdown(context);
+      return 1;
     }
+    result = ds5_open(context, &*usb, &device);
+    if (result == DS5_OK) {
+      const auto tone = make_tone(48000, duration_ms);
+      result = ds5_play_speaker_pcm(device, tone.data(), static_cast<uint32_t>(tone.size()));
+      ds5_close(device);
+    }
+    print_result(result);
+    if (result == DS5_OK) std::cout << "tone playback completed\n";
+    ds5_shutdown(context);
+    return result == DS5_OK ? 0 : 1;
   }
 
   if (argc > 2 && std::string(argv[1]) == "--play-wav") {
@@ -456,7 +364,6 @@ int main(int argc, char** argv) {
     }
     for (const auto& endpoint : endpoints) {
       if (!endpoint.is_capture) {
-        make_render_endpoint_audible(endpoint);
         configure_internal_speaker(context, devices);
         const uint32_t frame_bytes = static_cast<uint32_t>(format.channels * (format.bits_per_sample / 8u));
         const uint32_t duration_ms = frame_bytes > 0u && format.sample_rate > 0u

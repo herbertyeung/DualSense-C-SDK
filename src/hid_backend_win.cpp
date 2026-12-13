@@ -23,6 +23,20 @@ bool is_supported_pid(uint16_t pid) {
   return pid == kDualSensePid || pid == kDualSenseEdgePid;
 }
 
+bool load_gyro_scale(ds5_device* device) {
+  PHIDP_PREPARSED_DATA descriptor = nullptr;
+  if (!HidD_GetPreparsedData(device->handle, &descriptor)) return false;
+  HIDP_CAPS caps{};
+  const auto status = HidP_GetCaps(descriptor, &caps);
+  HidD_FreePreparsedData(descriptor);
+  if (status != HIDP_STATUS_SUCCESS || caps.FeatureReportByteLength < kCalibrationReportSize) return false;
+  // Windows expects the maximum feature size, even for the shorter calibration report.
+  std::vector<uint8_t> report(caps.FeatureReportByteLength);
+  report[0] = 0x05;
+  if (!HidD_GetFeature(device->handle, report.data(), caps.FeatureReportByteLength)) return false;
+  return ds5_internal_gyro_scale(report.data(), report.size(), device->gyro_scale);
+}
+
 std::string lower_copy(std::string value) {
   std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   return value;
@@ -102,7 +116,9 @@ ds5_result start_input_read(ds5_device* device) {
   device->input_read_size = 0;
 
   DWORD read = 0;
-  BOOL ok = ReadFile(device->handle, device->input_buffer, sizeof(device->input_buffer), &read, &device->input_overlapped);
+  // Windows can return two queued USB frames in a 128-byte read when polling at game frame rates.
+  const DWORD capacity = device->info.transport == DS5_TRANSPORT_USB ? kUsbReportSize : DS5_RAW_REPORT_MAX;
+  BOOL ok = ReadFile(device->handle, device->input_buffer, capacity, &read, &device->input_overlapped);
   if (ok) {
     device->input_read_size = read;
     return DS5_OK;
@@ -298,17 +314,67 @@ ds5_result ds5_poll_state_timeout(ds5_device* device, uint32_t timeout_ms, ds5_s
     lock.lock();
   }
   ds5_result result = finish_input_read(device, timeout_ms, &buffer, &read);
+  device->input_failed = result == DS5_E_IO;
   if (result != DS5_OK) {
     return result;
   }
-  return ds5_internal_parse_input_report(buffer, read, device->info.transport, state);
+  result = ds5_internal_parse_input_report(buffer, read, device->info.transport, state);
+  if (result != DS5_OK) {
+    ds5_set_last_error_message(result == DS5_E_IO ? "DualSense Bluetooth input CRC mismatch"
+                                                 : "Unexpected DualSense input report ID or length");
+    return DS5_E_IO;
+  }
+  device->last_input_report_id.store(buffer[0], std::memory_order_relaxed);
+  if (device->info.transport == DS5_TRANSPORT_USB) {
+    device->jack_flags = buffer[54] & (DS5_JACK_HEADPHONES | DS5_JACK_MICROPHONE | DS5_JACK_MIC_MUTED);
+  }
+  return DS5_OK;
+}
+
+ds5_result ds5_get_jack_status(ds5_device* device, uint32_t* flags) {
+  if (!device || !flags) {
+    ds5_set_last_error_message("Jack status requires a device and flags output");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (device->info.transport != DS5_TRANSPORT_USB) {
+    ds5_set_last_error_message("Jack status requires USB");
+    return DS5_E_UNSUPPORTED_TRANSPORT;
+  }
+  const int status = device->jack_flags.load();
+  if (status < 0) {
+    ds5_set_last_error_message("Poll a USB input report before checking the headphone jack");
+    return DS5_E_NOT_INITIALIZED;
+  }
+  *flags = static_cast<uint32_t>(status);
+  return DS5_OK;
 }
 
 ds5_result ds5_try_poll_state(ds5_device* device, ds5_state* state) {
   return ds5_poll_state_timeout(device, 0u, state);
 }
 
-ds5_result ds5_write_current_output(ds5_device* device) {
+ds5_result ds5_get_gyro_dps(ds5_device* device, const ds5_state* state, float* x, float* y, float* z) {
+  if (!device || !state || !x || !y || !z || !ds5_validate_struct(state->size, state->version, sizeof(ds5_state))) {
+    ds5_set_last_error_message("Gyroscope conversion requires a device, a valid state and three outputs");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (device->info.transport != DS5_TRANSPORT_USB || state->transport != DS5_TRANSPORT_USB) {
+    ds5_set_last_error_message("Gyroscope calibration requires a USB device and USB input");
+    return DS5_E_UNSUPPORTED_TRANSPORT;
+  }
+  std::lock_guard<std::mutex> lock(device->calibration_mutex);
+  if (device->gyro_scale[0] == 0.0f && !load_gyro_scale(device)) {
+    ds5_set_last_error_message("Cannot read valid DualSense gyroscope calibration");
+    return DS5_E_IO;
+  }
+  *x = state->gyro_x * device->gyro_scale[0];
+  *y = state->gyro_y * device->gyro_scale[1];
+  *z = state->gyro_z * device->gyro_scale[2];
+  return DS5_OK;
+}
+
+static ds5_result ds5_write_current_output(ds5_device* device, ds5_output_update update = ds5_output_update::non_trigger,
+                                           const uint8_t* curve = nullptr) {
   if (!device) {
     ds5_set_last_error_message("Output write received null device");
     return DS5_E_INVALID_ARGUMENT;
@@ -317,7 +383,7 @@ ds5_result ds5_write_current_output(ds5_device* device) {
     ds5_set_last_error_message("Output reports are implemented for USB DualSense transport only");
     return DS5_E_UNSUPPORTED_TRANSPORT;
   }
-  ds5_internal_output_report report = ds5_internal_build_usb_output_report(&device->output);
+  const auto report = ds5_internal_build_usb_output_report(&device->output, update, curve);
   return write_report(device->handle, report.bytes, report.size);
 }
 
@@ -347,6 +413,10 @@ ds5_result ds5_set_mic_led(ds5_device* device, ds5_mic_led mode) {
 ds5_result ds5_set_rumble(ds5_device* device, uint8_t left, uint8_t right) {
   if (!device) return DS5_E_INVALID_ARGUMENT;
   std::lock_guard<std::mutex> lock(device->mutex);
+  if ((left || right) && device->haptics.running) {
+    ds5_set_last_error_message("Stop waveform haptics before starting classic rumble");
+    return DS5_E_AUDIO;
+  }
   device->output.left_rumble = left;
   device->output.right_rumble = right;
   return ds5_write_current_output(device);
@@ -362,14 +432,33 @@ ds5_result ds5_set_haptic_pattern(ds5_device* device, uint8_t left, uint8_t righ
 }
 
 ds5_result ds5_set_trigger_effect(ds5_device* device, uint32_t left_trigger, const ds5_trigger_effect* effect) {
-  if (!device || !effect) return DS5_E_INVALID_ARGUMENT;
-  std::lock_guard<std::mutex> lock(device->mutex);
-  if (left_trigger) {
-    device->output.left_trigger = *effect;
-  } else {
-    device->output.right_trigger = *effect;
+  if (!device || !effect || effect->mode < DS5_TRIGGER_EFFECT_OFF || effect->mode > DS5_TRIGGER_EFFECT_VIBRATION) {
+    ds5_set_last_error_message("Invalid DualSense trigger device or effect");
+    return DS5_E_INVALID_ARGUMENT;
   }
-  return ds5_write_current_output(device);
+  if (effect->mode >= DS5_TRIGGER_EFFECT_SECTION_RESISTANCE && effect->force &&
+      effect->start_position >= effect->end_position) {
+    ds5_set_last_error_message("Trigger start position must be less than end position");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  std::lock_guard<std::mutex> lock(device->mutex);
+  auto& current = left_trigger ? device->output.left_trigger : device->output.right_trigger;
+  const auto previous = current;
+  current = *effect;
+  const auto result = ds5_write_current_output(device, left_trigger ? ds5_output_update::left_trigger
+                                                                  : ds5_output_update::right_trigger);
+  if (result != DS5_OK) current = previous;
+  return result;
+}
+
+ds5_result ds5_set_trigger_curve(ds5_device* device, uint32_t left_trigger, const uint8_t* forces, uint32_t count) {
+  if (!device || !forces || count != 10u) {
+    ds5_set_last_error_message("Trigger curve requires a device and ten force values");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  std::lock_guard<std::mutex> lock(device->mutex);
+  const auto side = left_trigger ? ds5_output_update::left_trigger : ds5_output_update::right_trigger;
+  return ds5_write_current_output(device, side, forces);
 }
 
 ds5_result ds5_reset_feedback(ds5_device* device) {
@@ -377,13 +466,14 @@ ds5_result ds5_reset_feedback(ds5_device* device) {
     ds5_set_last_error_message("ds5_reset_feedback received invalid arguments");
     return DS5_E_INVALID_ARGUMENT;
   }
+  ds5_stop_haptics(device);
   std::lock_guard<std::mutex> lock(device->mutex);
   device->output.left_rumble = 0;
   device->output.right_rumble = 0;
   device->output.mic_led = DS5_MIC_LED_OFF;
   ds5_trigger_effect_off(&device->output.left_trigger);
   ds5_trigger_effect_off(&device->output.right_trigger);
-  return ds5_write_current_output(device);
+  return ds5_write_current_output(device, ds5_output_update::all);
 }
 
 ds5_result ds5_send_raw_output_report(ds5_device* device, const void* bytes, uint32_t size) {

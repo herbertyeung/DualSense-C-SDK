@@ -1,4 +1,8 @@
 build*/
+bin/
+obj/
+samples/bin/
+samples/obj/
 *.user
 *.suo
 *.pdb
