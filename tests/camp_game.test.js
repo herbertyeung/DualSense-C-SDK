@@ -52,3 +52,37 @@ assert.equal(camp.lift, -1);
 run(camp, 1);
 assert.equal(camp.lift, -1);
 console.log('PASS camp heat, breath, rain, relight, stages, reset, wind');
+
+const { Orbit } = Camp;
+const orbit=new Orbit();
+function hold(pressure,frames) {
+  for(let i=0;i<frames;i++)orbit.step(.01,pressure,1.7);
+}
+hold(.48,1);
+assert.equal(orbit.shots,0);
+orbit.x=orbit.targets[2].x;
+orbit.y=orbit.targets[2].y;
+hold(1,80);
+assert.equal(orbit.shots,1);
+assert.equal(orbit.score,100);
+hold(.4,2);
+hold(1,1);
+assert.equal(orbit.shots,1);
+orbit.select(2,true);
+hold(1,50);
+assert.equal(orbit.shots,1);
+hold(0,1);
+hold(1,1);
+hold(0,48);
+assert.equal(orbit.shots,4);
+hold(1,1);
+orbit.cancel();
+hold(1,30);
+assert.equal(orbit.shots,5);
+orbit.select(3,false);
+hold(1,100);
+assert.equal(orbit.shots,15);
+hold(0,100);
+assert.equal(orbit.shots,15);
+assert.equal(orbit.effects.length,0);
+console.log('PASS arcade single pull, burst, continuous fire, mode latch, cancellation and scoring');
