@@ -782,6 +782,25 @@ static void test_speaker_route_and_input_validation() {
   assert(ds5_play_speaker_pcm(&device, &sample, 1) == DS5_E_NOT_FOUND);
 }
 
+static void test_controller_microphone_startup() {
+  ds5_device device{};
+  ds5_audio_capture* capture = nullptr;
+  auto callback = [](const void*, uint32_t, const ds5_audio_format*, void*) {};
+  assert(ds5_microphone_start(nullptr, callback, nullptr, &capture) == DS5_E_INVALID_ARGUMENT);
+  device.info.transport = DS5_TRANSPORT_BLUETOOTH;
+  assert(ds5_microphone_start(&device, callback, nullptr, &capture) == DS5_E_UNSUPPORTED_TRANSPORT);
+  device.info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_microphone_start(&device, nullptr, nullptr, &capture) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_microphone_start(&device, callback, nullptr, &capture) == DS5_E_NOT_FOUND);
+  assert(!capture && *ds5_get_last_error());
+  ds5_audio_format format{};
+  assert(ds5_audio_capture_start(nullptr, "missing", &format, callback, nullptr, &capture) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_audio_capture_start(nullptr, "missing", nullptr, callback, nullptr, &capture) == DS5_E_AUDIO);
+  assert(!capture && *ds5_get_last_error());
+  assert(ds5_audio_capture_status(nullptr) == DS5_E_INVALID_ARGUMENT);
+  ds5_audio_capture_stop(nullptr);
+}
+
 static void test_wav_pcm_loader_reads_commander_asset() {
   std::vector<uint8_t> pcm;
   ds5_audio_format format{};
@@ -1286,6 +1305,7 @@ int main() {
     run_test("usb_tilt_correction", test_usb_tilt_correction);
     run_test("usb_gyro_calibration", test_usb_gyro_calibration);
     run_test("normalized_touch_coordinates", test_normalized_touch_coordinates);
+    run_test("controller_microphone_startup", test_controller_microphone_startup);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);
     run_test("waveform_haptics", test_waveform_haptics);
     run_test("async_speaker", test_async_speaker);

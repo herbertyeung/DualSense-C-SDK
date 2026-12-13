@@ -369,6 +369,13 @@ DS5_API void ds5_stop_speaker(ds5_device* device);
 DS5_API ds5_result ds5_play_haptics_pcm_async(ds5_device* device, const int16_t* stereo, uint32_t frame_count);
 DS5_API ds5_result ds5_haptics_status(ds5_device* device, uint32_t* playing);
 DS5_API void ds5_stop_haptics(ds5_device* device);
+/* Capture 48 kHz mono PCM16 from this USB controller's input endpoint only.
+   Returns after the client starts. Stop the handle before closing the controller.
+   Callback memory is valid only during the callback. Stop from another thread. */
+DS5_API ds5_result ds5_microphone_start(ds5_device* device, ds5_audio_capture_callback callback,
+                                         void* user_data, ds5_audio_capture** capture);
+/* Reports a worker failure such as disconnection. Stop the handle even after failure. */
+DS5_API ds5_result ds5_audio_capture_status(ds5_audio_capture* capture);
 /* Starts background capture from an explicit endpoint id, or default capture endpoint when NULL/empty. */
 DS5_API ds5_result ds5_audio_capture_start(ds5_context* context, const char* endpoint_id, const ds5_audio_format* preferred_format, ds5_audio_capture_callback callback, void* user_data, ds5_audio_capture** capture);
 /* Stops capture, joins the worker thread, and frees the capture handle. NULL is allowed. */

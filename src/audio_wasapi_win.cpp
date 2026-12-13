@@ -13,6 +13,8 @@
 #include <cctype>
 #include <chrono>
 #include <cstring>
+#include <future>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -20,6 +22,7 @@
 
 struct ds5_audio_capture {
   std::atomic<bool> running{false};
+  std::atomic<bool> failed{false};
   std::thread worker;
 };
 
@@ -149,7 +152,7 @@ ds5_result create_enumerator(ComPtr<IMMDeviceEnumerator>& enumerator) {
   return DS5_OK;
 }
 
-ds5_result find_speaker(const ds5_device_info& info, std::string& id) {
+ds5_result find_controller_endpoint(const ds5_device_info& info, EDataFlow flow, std::string& id) {
   GUID container{};
   if (!controller_container(info, container)) {
     ds5_set_last_error_message("Cannot identify the USB controller's audio container");
@@ -159,22 +162,23 @@ ds5_result find_speaker(const ds5_device_info& info, std::string& id) {
   if (create_enumerator(enumerator) != DS5_OK) return DS5_E_AUDIO;
   ComPtr<IMMDeviceCollection> collection;
   UINT count = 0;
-  if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, collection.put())) ||
+  if (FAILED(enumerator->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, collection.put())) ||
       FAILED(collection->GetCount(&count))) {
-    ds5_set_last_error_message("Cannot enumerate active audio outputs");
+    ds5_set_last_error_message("Cannot enumerate active audio endpoints");
     return DS5_E_AUDIO;
   }
   for (UINT index = 0; index < count; ++index) {
     ComPtr<IMMDevice> endpoint;
     if (FAILED(collection->Item(index, endpoint.put())) || !has_container(endpoint.get(), container)) continue;
     if (!id.empty()) {
-      ds5_set_last_error_message("Multiple audio outputs match this controller");
+      ds5_set_last_error_message("Multiple audio endpoints match this controller");
       return DS5_E_AUDIO;
     }
     id = endpoint_id(endpoint.get());
   }
   if (id.empty()) {
-    ds5_set_last_error_message("No active speaker for this controller. Check Windows sound settings");
+    ds5_set_last_error_message(flow == eCapture ? "No active microphone for this USB controller"
+                                              : "No active speaker for this controller. Check Windows sound settings");
     return DS5_E_NOT_FOUND;
   }
   return DS5_OK;
@@ -518,7 +522,7 @@ static ds5_result play_controller_pcm(ds5_device* device, ds5_audio_target targe
     return DS5_E_AUDIO;
   }
   std::string id;
-  const auto lookup = find_speaker(device->info, id);
+  const auto lookup = find_controller_endpoint(device->info, eRender, id);
   if (lookup != DS5_OK) return lookup;
 
   const bool haptics = target == ds5_audio_target::haptics;
@@ -627,83 +631,164 @@ void ds5_stop_haptics(ds5_device* device) {
   if (device) stop_playback(device->haptics);
 }
 
-ds5_result ds5_audio_capture_start(ds5_context* context, const char* endpoint_id_value, const ds5_audio_format* preferred_format,
-                                   ds5_audio_capture_callback callback, void* user_data, ds5_audio_capture** capture) {
-  (void)context;
-  if (!callback || !capture) {
-    ds5_set_last_error_message("ds5_audio_capture_start requires callback and capture output");
-    return DS5_E_INVALID_ARGUMENT;
-  }
-  if (preferred_format && !ds5_validate_struct(preferred_format->size, preferred_format->version, sizeof(ds5_audio_format))) {
-    ds5_set_last_error_message("ds5_audio_capture_start received an uninitialized audio format");
-    return DS5_E_INVALID_ARGUMENT;
-  }
+namespace {
+struct capture_request {
+  ds5_device_info controller{};
+  std::string endpoint;
+  ds5_audio_format format{};
+  ds5_audio_capture_callback callback;
+  void* user;
+};
 
-  ds5_audio_format callback_format{};
-  ds5_audio_format_init(&callback_format,
-                        preferred_format && preferred_format->sample_rate ? preferred_format->sample_rate : 48000u,
-                        preferred_format && preferred_format->channels ? preferred_format->channels : 1u,
-                        preferred_format && preferred_format->bits_per_sample ? preferred_format->bits_per_sample : 16u);
+ds5_result open_capture(capture_request& request, ComPtr<IAudioClient>& client, ComPtr<IAudioCaptureClient>& input) {
+  if (request.controller.transport == DS5_TRANSPORT_USB) {
+    const auto match = find_controller_endpoint(request.controller, eCapture, request.endpoint);
+    if (match != DS5_OK) return match;
+  }
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  if (create_enumerator(enumerator) != DS5_OK) return DS5_E_AUDIO;
+  ComPtr<IMMDevice> endpoint;
+  if (get_device_by_id_or_default(enumerator.get(), request.endpoint.c_str(), eCapture, endpoint) != DS5_OK) {
+    return DS5_E_AUDIO;
+  }
+  if (FAILED(endpoint->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(client.put())))) {
+    ds5_set_last_error_message("Cannot open microphone. Check Windows microphone permissions");
+    return DS5_E_AUDIO;
+  }
+  const auto wave = make_wave_format(&request.format);
+  if (FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, 1000000, 0, &wave, nullptr))) {
+    ds5_set_last_error_message("Cannot initialize microphone. Check permissions and PCM format");
+    return DS5_E_AUDIO;
+  }
+  if (FAILED(client->GetService(__uuidof(IAudioCaptureClient), reinterpret_cast<void**>(input.put()))) ||
+      FAILED(client->Start())) {
+    ds5_set_last_error_message("Cannot start microphone capture");
+    return DS5_E_AUDIO;
+  }
+  return DS5_OK;
+}
 
-  auto* state = new ds5_audio_capture();
-  state->running = true;
-  std::string endpoint_id_copy = endpoint_id_value ? endpoint_id_value : "";
-  state->worker = std::thread([state, endpoint_id_copy, callback_format, callback, user_data]() {
+bool capture_packets(ds5_audio_capture* state, IAudioCaptureClient* input, const capture_request& request) {
+  const auto frame_bytes = make_wave_format(&request.format).nBlockAlign;
+  std::vector<uint8_t> silence;
+  while (state->running) {
+    UINT32 frames = 0;
+    if (FAILED(input->GetNextPacketSize(&frames))) return false;
+    if (!frames) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(4));
+      continue;
+    }
+    BYTE* samples = nullptr;
+    DWORD flags = 0;
+    const HRESULT result = input->GetBuffer(&samples, &frames, &flags, nullptr, nullptr);
+    if (result == AUDCLNT_S_BUFFER_EMPTY) continue;
+    if (FAILED(result)) return false;
+    const uint32_t bytes = frames * frame_bytes;
+    if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
+      silence.resize(bytes);
+      samples = silence.data();
+    }
+    if (samples && frames && state->running) request.callback(samples, bytes, &request.format, request.user);
+    if (FAILED(input->ReleaseBuffer(frames))) return false;
+  }
+  return true;
+}
+
+struct capture_startup {
+  ds5_result result;
+  std::string error;
+};
+
+void capture_worker(ds5_audio_capture* state, capture_request request, std::promise<capture_startup> ready) {
+  try {
     ComInit com;
     if (FAILED(com.hr())) {
+      ready.set_value({DS5_E_AUDIO, "Cannot initialize COM for capture"});
       return;
     }
-
-    ComPtr<IMMDeviceEnumerator> enumerator;
-    if (create_enumerator(enumerator) != DS5_OK) {
+    ComPtr<IAudioClient> client;
+    ComPtr<IAudioCaptureClient> input;
+    const auto result = open_capture(request, client, input);
+    if (result != DS5_OK) {
+      ready.set_value({result, ds5_get_last_error()});
       return;
     }
+    state->running = true;
+    ready.set_value({DS5_OK, {}});
+    if (!capture_packets(state, input.get(), request)) state->failed = true;
+    client->Stop();
+  } catch (...) {
+    state->failed = true;
+  }
+}
 
-    ComPtr<IMMDevice> device;
-    if (get_device_by_id_or_default(enumerator.get(), endpoint_id_copy.c_str(), eCapture, device) != DS5_OK) {
-      return;
+ds5_result start_capture(const ds5_device_info* controller, const char* endpoint, const ds5_audio_format* format,
+                         ds5_audio_capture_callback callback, void* user, ds5_audio_capture** capture) {
+  if (capture) *capture = nullptr;
+  if (!capture || !callback || (format && !ds5_validate_struct(format->size, format->version, sizeof(*format)))) {
+    ds5_set_last_error_message("Capture requires a callback, handle output and valid format");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  std::unique_ptr<ds5_audio_capture> state;
+  try {
+    capture_request request{};
+    if (controller) request.controller = *controller;
+    if (endpoint) request.endpoint = endpoint;
+    request.callback = callback;
+    request.user = user;
+    ds5_audio_format_init(&request.format, format ? format->sample_rate : 48000,
+                          format && format->channels ? format->channels : 1, format ? format->bits_per_sample : 16);
+    state = std::make_unique<ds5_audio_capture>();
+    std::promise<capture_startup> ready;
+    auto started = ready.get_future();
+    state->worker = std::thread(capture_worker, state.get(), std::move(request), std::move(ready));
+    const auto status = started.get();
+    if (status.result != DS5_OK) {
+      state->worker.join();
+      ds5_set_last_error_message(status.error);
+      return status.result;
     }
-
-    ComPtr<IAudioClient> audio_client;
-    if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(audio_client.put())))) {
-      return;
+    *capture = state.release();
+    return DS5_OK;
+  } catch (...) {
+    if (state && state->worker.joinable()) {
+      state->running = false;
+      state->worker.join();
     }
+    ds5_set_last_error_message("Cannot start capture worker");
+    return DS5_E_AUDIO;
+  }
+}
+}  // namespace
 
-    WAVEFORMATEX wave = make_wave_format(&callback_format);
-    if (FAILED(audio_client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 10000000, 0, &wave, nullptr))) {
-      return;
-    }
+ds5_result ds5_microphone_start(ds5_device* device, ds5_audio_capture_callback callback, void* user,
+                                 ds5_audio_capture** capture) {
+  if (capture) *capture = nullptr;
+  if (!device) {
+    ds5_set_last_error_message("Microphone capture requires a device");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (device->info.transport != DS5_TRANSPORT_USB) {
+    ds5_set_last_error_message("Controller microphone requires USB");
+    return DS5_E_UNSUPPORTED_TRANSPORT;
+  }
+  return start_capture(&device->info, nullptr, nullptr, callback, user, capture);
+}
 
-    ComPtr<IAudioCaptureClient> capture_client;
-    if (FAILED(audio_client->GetService(__uuidof(IAudioCaptureClient), reinterpret_cast<void**>(capture_client.put())))) {
-      return;
-    }
+ds5_result ds5_audio_capture_start(ds5_context*, const char* endpoint, const ds5_audio_format* format,
+                                   ds5_audio_capture_callback callback, void* user, ds5_audio_capture** capture) {
+  return start_capture(nullptr, endpoint, format, callback, user, capture);
+}
 
-    if (FAILED(audio_client->Start())) {
-      return;
-    }
-
-    while (state->running) {
-      UINT32 packet_frames = 0;
-      if (FAILED(capture_client->GetNextPacketSize(&packet_frames)) || packet_frames == 0u) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        continue;
-      }
-
-      BYTE* data = nullptr;
-      UINT32 frames = 0;
-      DWORD flags = 0;
-      if (SUCCEEDED(capture_client->GetBuffer(&data, &frames, &flags, nullptr, nullptr))) {
-        if (data && frames > 0u && (flags & AUDCLNT_BUFFERFLAGS_SILENT) == 0u) {
-          callback(data, frames * wave.nBlockAlign, &callback_format, user_data);
-        }
-        capture_client->ReleaseBuffer(frames);
-      }
-    }
-    audio_client->Stop();
-  });
-
-  *capture = state;
+ds5_result ds5_audio_capture_status(ds5_audio_capture* capture) {
+  if (!capture) {
+    ds5_set_last_error_message("Missing capture handle");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (capture->failed) {
+    ds5_set_last_error_message("Microphone capture stopped. Check the device and reopen capture");
+    return DS5_E_AUDIO;
+  }
   return DS5_OK;
 }
 

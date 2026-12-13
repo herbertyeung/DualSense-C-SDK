@@ -113,6 +113,12 @@ class AudioCapture {
  public:
   AudioCapture() = default;
 
+  AudioCapture(ds5_device* device, ds5_audio_capture_callback callback, void* userData) {
+    throwIfFailed(ds5_microphone_start(device, callback, userData, &capture_));
+  }
+
+  void check() const { throwIfFailed(ds5_audio_capture_status(capture_)); }
+
   AudioCapture(Context& context,
                const std::string& endpointId,
                const ds5_audio_format& format,
@@ -373,6 +379,9 @@ class Controller {
     return playing != 0;
   }
   void stopSpeaker() const { ds5_stop_speaker(device_); }
+  AudioCapture microphone(ds5_audio_capture_callback callback, void* userData = nullptr) const {
+    return AudioCapture(device_, callback, userData);
+  }
   Haptics haptics() const { return Haptics(device_); }
   Triggers triggers() const { return Triggers(device_); }
   void setPlayerLeds(uint8_t mask) const {
