@@ -336,10 +336,31 @@ ds5_result ds5_audio_enumerate_endpoints(ds5_context* context, ds5_audio_endpoin
   return DS5_OK;
 }
 
+ds5_result ds5_haptic_source::render(uint8_t* output, bool floating, uint32_t& frames) const {
+  int16_t stereo[2 * block_frames]{};
+  const auto capacity = std::min(frames, block_frames);
+  try {
+    frames = callback(stereo, capacity, user);
+  } catch (...) {
+    return DS5_E_AUDIO;
+  }
+  if (frames > capacity) return DS5_E_INVALID_ARGUMENT;
+  int16_t quad[4 * block_frames];
+  ds5_fill_controller_pcm(ds5_audio_target::haptics, stereo, frames, quad);
+  if (floating) {
+    float mix[4 * block_frames];
+    for (uint32_t i = 0; i < frames * 4; ++i) mix[i] = quad[i] / 32768.0f;
+    std::memcpy(output, mix, frames * 4 * sizeof(float));
+  } else {
+    std::memcpy(output, quad, frames * 4 * sizeof(int16_t));
+  }
+  return DS5_OK;
+}
+
 static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint32_t bytes,
                            const ds5_audio_format* format, const std::atomic<bool>* cancel, bool require_quad = false,
-                           const std::atomic<int>* jack = nullptr) {
-  if (!pcm || bytes == 0u) {
+                           const std::atomic<int>* jack = nullptr, ds5_haptic_source stream = {}) {
+  if (!stream.callback && (!pcm || bytes == 0u)) {
     ds5_set_last_error_message("ds5_audio_play_pcm requires PCM data");
     return DS5_E_INVALID_ARGUMENT;
   }
@@ -388,7 +409,16 @@ static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint3
   const void* playback_pcm = pcm;
   uint32_t playback_bytes = bytes;
 
-  if (require_quad || support != S_OK) {
+  const bool floating = is_float_format(mix_wave_ptr) && mix_wave_ptr->wBitsPerSample == 32;
+  if (stream.callback) {
+    const bool pcm16 = is_pcm_format(mix_wave_ptr) && mix_wave_ptr->wBitsPerSample == 16;
+    if ((!floating && !pcm16) || mix_wave_ptr->nBlockAlign != (floating ? 16 : 8)) {
+      CoTaskMemFree(mix_wave_ptr);
+      ds5_set_last_error_message("Haptic streaming requires float32 or PCM16 quad output");
+      return DS5_E_DEVICE_CAPABILITY;
+    }
+    wave_to_use = mix_wave_ptr;
+  } else if (require_quad || support != S_OK) {
     converted = convert_s16_pcm_to_mix(pcm, bytes, format, mix_wave_ptr);
     if (converted.empty()) {
       CoTaskMemFree(mix_wave_ptr);
@@ -400,7 +430,7 @@ static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint3
     playback_bytes = static_cast<uint32_t>(converted.size());
   }
 
-  REFERENCE_TIME buffer_duration = 10000000;
+  REFERENCE_TIME buffer_duration = stream.callback ? 300000 : 10000000;
   if (FAILED(audio_client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, buffer_duration, 0, wave_to_use, nullptr))) {
     CoTaskMemFree(mix_wave_ptr);
     ds5_set_last_error_message("Failed to initialize audio playback format");
@@ -446,8 +476,9 @@ static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint3
     return status;
   };
   const auto expected_ms = (uint64_t{playback_bytes} / frame_bytes * 1000u) / wave_to_use->nSamplesPerSec;
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(expected_ms + 1000u);
-  while (remaining > 0u) {
+  auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(expected_ms + 1000u);
+  uint8_t block[ds5_haptic_source::block_frames * 4 * sizeof(float)];
+  while (remaining > 0u || stream.callback) {
     if (cancel && cancel->load()) return finish(DS5_OK, "");
     if (jack && !(jack->load() & DS5_JACK_HEADPHONES)) return finish(DS5_E_NOT_FOUND, "Headphones unplugged");
     UINT32 padding = 0;
@@ -462,6 +493,15 @@ static ds5_result play_pcm(const char* endpoint_id_value, const void* pcm, uint3
     }
 
     UINT32 frames_to_write = std::min<UINT32>(available_frames, remaining / frame_bytes);
+    if (stream.callback) {
+      frames_to_write = available_frames;
+      const auto status = stream.render(block, floating, frames_to_write);
+      if (status != DS5_OK) return finish(status, "Haptic callback failed or exceeded its frame capacity");
+      if (!frames_to_write) break;
+      source = block;
+      remaining = frames_to_write * frame_bytes;
+      deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    }
     BYTE* destination = nullptr;
     if (FAILED(render_client->GetBuffer(frames_to_write, &destination))) {
       return finish(DS5_E_AUDIO, "Failed to acquire audio render buffer");
@@ -494,8 +534,9 @@ ds5_result ds5_audio_play_pcm(ds5_context*, const char* id, const void* pcm, uin
   return play_pcm(id, pcm, bytes, format, nullptr);
 }
 
-static ds5_result validate_clip(ds5_device* device, const int16_t* samples, uint32_t frames) {
-  if (!device || !samples || !frames || frames > UINT32_MAX / (4u * sizeof(float))) {
+static ds5_result validate_clip(ds5_device* device, const int16_t* samples, uint32_t frames,
+                                ds5_haptic_source stream = {}) {
+  if (!device || (!stream.callback && (!samples || !frames || frames > UINT32_MAX / (4u * sizeof(float))))) {
     ds5_set_last_error_message("Controller playback requires a device and a valid PCM buffer");
     return DS5_E_INVALID_ARGUMENT;
   }
@@ -527,7 +568,7 @@ static ds5_result require_headphones(ds5_device* device) {
 }
 
 static ds5_result play_controller_pcm(ds5_device* device, ds5_audio_target target, const int16_t* samples,
-                                      uint32_t frame_count, const std::atomic<bool>* cancel) {
+                                      uint32_t frame_count, const std::atomic<bool>* cancel, ds5_haptic_source stream = {}) {
   if (cancel && cancel->load()) return DS5_OK;
   ComInit com;
   if (FAILED(com.hr())) {
@@ -564,7 +605,7 @@ static ds5_result play_controller_pcm(ds5_device* device, ds5_audio_target targe
   ds5_audio_format format{};
   ds5_audio_format_init(&format, 48000, 4, 16);
   return play_pcm(id.c_str(), frames.data(), static_cast<uint32_t>(frames.size() * sizeof(int16_t)),
-                  &format, cancel, haptics, headphones ? &device->jack_flags : nullptr);
+                  &format, cancel, haptics, headphones ? &device->jack_flags : nullptr, stream);
 }
 
 ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_t sample_count) {
@@ -573,8 +614,9 @@ ds5_result ds5_play_speaker_pcm(ds5_device* device, const int16_t* mono, uint32_
   return play_controller_pcm(device, ds5_audio_target::speaker, mono, sample_count, nullptr);
 }
 
-static ds5_result start_playback(ds5_device* device, ds5_audio_target target, const int16_t* samples, uint32_t count) {
-  const auto valid = validate_clip(device, samples, count);
+static ds5_result start_playback(ds5_device* device, ds5_audio_target target, const int16_t* samples, uint32_t count,
+                                 ds5_haptic_source stream = {}) {
+  const auto valid = validate_clip(device, samples, count, stream);
   if (valid != DS5_OK) return valid;
   if (target == ds5_audio_target::headphones) {
     const auto connected = require_headphones(device);
@@ -600,10 +642,11 @@ static ds5_result start_playback(ds5_device* device, ds5_audio_target target, co
   clip.error.clear();
   clip.result = DS5_OK;
   try {
-    std::vector<int16_t> copy(samples, samples + count * (target == ds5_audio_target::speaker ? 1u : 2u));
-    clip.worker = std::thread([&clip, device, target, count, pcm = std::move(copy)] {
+    std::vector<int16_t> copy;
+    if (!stream.callback) copy.assign(samples, samples + count * (target == ds5_audio_target::speaker ? 1u : 2u));
+    clip.worker = std::thread([&clip, device, target, count, stream, pcm = std::move(copy)] {
       try {
-        clip.result = play_controller_pcm(device, target, pcm.data(), count, &clip.cancel);
+        clip.result = play_controller_pcm(device, target, pcm.data(), count, &clip.cancel, stream);
         if (clip.result != DS5_OK) clip.error = ds5_get_last_error();
       } catch (...) {
         clip.result = DS5_E_AUDIO;
@@ -629,6 +672,10 @@ ds5_result ds5_play_headphones_pcm_async(ds5_device* device, const int16_t* ster
 
 ds5_result ds5_play_haptics_pcm_async(ds5_device* device, const int16_t* stereo, uint32_t frame_count) {
   return start_playback(device, ds5_audio_target::haptics, stereo, frame_count);
+}
+
+ds5_result ds5_haptics_stream_start(ds5_device* device, ds5_haptics_callback callback, void* user_data) {
+  return start_playback(device, ds5_audio_target::haptics, nullptr, 0, {callback, user_data});
 }
 
 static ds5_result playback_status(ds5_device* device, ds5_audio_target target, uint32_t* playing) {

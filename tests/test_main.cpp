@@ -741,6 +741,37 @@ static void test_touchpad_parser_decodes_two_fingers() {
   assert(state.touch[0].active && !state.touch[1].active);
 }
 
+static void test_haptic_stream_blocks() {
+  uint32_t requested = 0;
+  auto generate = [](int16_t* stereo, uint32_t capacity, void* user) -> uint32_t {
+    *static_cast<uint32_t*>(user) = capacity;
+    stereo[0] = -32768;
+    stereo[1] = 16384;
+    return 1;
+  };
+  ds5_haptic_source source{generate, &requested};
+  uint32_t frames = 1000;
+  float mix[4]{};
+  assert(source.render(reinterpret_cast<uint8_t*>(mix), true, frames) == DS5_OK);
+  assert(requested == 480 && frames == 1);
+  assert(mix[0] == 0 && mix[1] == 0 && mix[2] == -1 && mix[3] == 0.5f);
+  int16_t pcm[4]{};
+  auto* bytes = reinterpret_cast<uint8_t*>(pcm);
+  assert(source.render(bytes, false, frames) == DS5_OK && frames == 1 && requested == 1);
+  assert(pcm[0] == 0 && pcm[1] == 0 && pcm[2] == -32768 && pcm[3] == 16384);
+  source.callback = [](int16_t*, uint32_t, void*) { return 0u; };
+  assert(source.render(bytes, false, frames) == DS5_OK && !frames);
+  source.callback = [](int16_t*, uint32_t capacity, void*) { return capacity + 1; };
+  frames = 1;
+  assert(source.render(bytes, false, frames) == DS5_E_INVALID_ARGUMENT);
+  ds5_device device{};
+  assert(ds5_haptics_stream_start(&device, generate, &requested) == DS5_E_UNSUPPORTED_TRANSPORT);
+  device.info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_haptics_stream_start(&device, nullptr, nullptr) == DS5_E_INVALID_ARGUMENT);
+  device.output.left_rumble = 1;
+  assert(ds5_haptics_stream_start(&device, generate, &requested) == DS5_E_AUDIO);
+}
+
 static void test_waveform_haptics() {
   const int16_t stereo[]{-32768, 1, 20, 32767};
   int16_t quad[8]{};
@@ -1358,6 +1389,7 @@ int main() {
     run_test("usb_headphones", test_usb_headphones);
     run_test("wav_pcm_loader_reads_commander_asset", test_wav_pcm_loader_reads_commander_asset);
     run_test("waveform_haptics", test_waveform_haptics);
+    run_test("haptic_stream_blocks", test_haptic_stream_blocks);
     run_test("async_speaker", test_async_speaker);
     run_test("speaker_route_and_input_validation", test_speaker_route_and_input_validation);
     run_test("ship_controls_map_dualsense_state_and_move_forward", test_ship_controls_map_dualsense_state_and_move_forward);

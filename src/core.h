@@ -79,6 +79,12 @@ struct ds5_device {
 };
 
 enum class ds5_audio_target { speaker, headphones, haptics };
+struct ds5_haptic_source {
+  ds5_haptics_callback callback = nullptr;
+  void* user = nullptr;
+  static constexpr uint32_t block_frames = 480;
+  ds5_result render(uint8_t* output, bool floating, uint32_t& frames) const;
+};
 void ds5_fill_controller_pcm(ds5_audio_target target, const int16_t* samples, uint32_t frames, int16_t* quad);
 void ds5_set_last_error_message(const std::string& message);
 void ds5_log(ds5_context* context, int level, const std::string& message);

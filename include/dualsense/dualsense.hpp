@@ -281,6 +281,9 @@ class Controller {
     void playAsync(const int16_t* stereo, uint32_t frameCount) const {
       throwIfFailed(ds5_play_haptics_pcm_async(device_, stereo, frameCount));
     }
+    void stream(ds5_haptics_callback callback, void* userData = nullptr) const {
+      throwIfFailed(ds5_haptics_stream_start(device_, callback, userData));
+    }
     bool playing() const {
       uint32_t active = 0;
       throwIfFailed(ds5_haptics_status(device_, &active));

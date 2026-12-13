@@ -95,6 +95,8 @@ ds5_state_init(&state);
 
 The SDK validates `version == DS5_STRUCT_VERSION` for public input structs. This catches stale bindings and partially initialized structs early.
 
+For continuous haptics, call `controller.haptics().stream(render, userData)` or `ds5_haptics_stream_start`. The audio worker requests at most 480 stereo frames per callback. Fill the left/right PCM16 pairs and return the number of frames written. Return zero to finish, or fill with zeros to keep the stream alive. Avoid blocking or calling the SDK in the callback. Keep the context alive until `stop()` returns or `playing()` reports completion. Clips and streams share the haptic output.
+
 ### USB triggers, motion, touch and speaker
 
 Pass every report, including releases, to `controller.gesture(state)` or `ds5_get_gesture` once per controller. A tap fires on release within 250 ms. A hold fires once at 500 ms. Both allow 64 touch units of movement. A swipe fires after 240 units on its dominant axis, including after a hold. Continuing in the same direction produces no repeats. Change direction or lift to start a new swipe. A second finger, contact ID change or gap over 100 ms cancels tracking until release. Use `touchpad(state)` for both contacts.
@@ -372,6 +374,8 @@ SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样�
 打开 USB 手柄后，调用 `controller.leftTrigger().resistance(0.3f)` 设置左侧阻力，或用 `controller.rightTrigger().vibration(0.25f, 24)` 设置右侧振动。用 `controller.triggers().off()` 解除两侧效果。C++ 快捷方法的位置和力度范围为 0–1。`section` 和 `breakpoint` 依次接收起点、终点、力度，`curve` 按行程顺序接收十个力度值。C 接口 `ds5_set_trigger_effect` 和 `ds5_set_trigger_curve` 使用 0–255。
 
 同一帧可以同时传给 `controller.gyroDps(state)` 和 `controller.touchpad(state)`。首次读取角速度时会查询出厂校准数据，单位为度/秒。触点以左上角为原点，坐标范围为 0–1，使用前检查 `active`。对应的 C 接口为 `ds5_get_gyro_dps` 和 `ds5_touch_coordinates`。
+
+持续触觉用 `controller.haptics().stream(render, userData)` 或 `ds5_haptics_stream_start`。音频线程每次请求最多 480 帧，按左右交错顺序填入 48 kHz PCM16，返回实际写入的帧数。返回 0 表示结束，暂时无需振动时填零并返回帧数。回调内不要阻塞或调用 SDK。`stop()` 返回或 `playing()` 报告结束后再释放上下文。触觉片段与触觉流共用一个播放通道。
 
 每只手柄每帧调用一次 `controller.gesture(state)` 或 `ds5_get_gesture`，包括抬手帧。轻点在 250 毫秒内抬手时触发，长按满 500 毫秒触发一次，两者允许移动 64 个原始坐标单位。沿主方向移动 240 个单位即触发滑动，长按后也可以直接滑动。同方向持续移动不会重复触发，换向或抬手后可以再次触发。出现第二根手指、触点 ID 改变或帧间隔超过 100 毫秒会暂停识别直到抬手。双指坐标仍可通过 `touchpad(state)` 读取。
 

@@ -378,6 +378,11 @@ DS5_API ds5_result ds5_play_headphones_pcm_async(ds5_device* device, const int16
    Each frame contains two samples. A four-channel Windows mix is required.
    Stop classic rumble first. Check status for asynchronous endpoint errors. */
 DS5_API ds5_result ds5_play_haptics_pcm_async(ds5_device* device, const int16_t* stereo, uint32_t frame_count);
+/* Fill up to capacity frames of interleaved 48 kHz PCM16 (left/right) on the audio worker.
+   Return the frame count, or zero to drain and finish. Do not block or call the SDK here.
+   Keep user_data alive until stopped or finished. Use the same status/stop calls as clips. */
+typedef uint32_t (*ds5_haptics_callback)(int16_t* stereo, uint32_t capacity, void* user_data);
+DS5_API ds5_result ds5_haptics_stream_start(ds5_device* device, ds5_haptics_callback callback, void* user_data);
 DS5_API ds5_result ds5_haptics_status(ds5_device* device, uint32_t* playing);
 DS5_API void ds5_stop_haptics(ds5_device* device);
 /* Capture 48 kHz mono PCM16 from this USB controller's input endpoint only.
