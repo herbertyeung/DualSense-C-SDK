@@ -128,22 +128,22 @@ ds5_internal_output_report ds5_internal_build_usb_output_report(
 
   report.bytes[kReportIdOffset] = kUsbOutputReportId;
   if (!state) return report;
+  // Trigger updates also select the vibration mode. Leave both bits clear for audio haptics.
+  if (state->left_rumble || state->right_rumble) {
+    report.bytes[kValidFlag0Offset] = kValidFlag0CompatibleVibration | kValidFlag0HapticsSelect;
+    report.bytes[kRightRumbleOffset] = state->right_rumble;
+    report.bytes[kLeftRumbleOffset] = state->left_rumble;
+  }
   if (update == ds5_output_update::left_trigger || update == ds5_output_update::right_trigger) {
     const bool left = update == ds5_output_update::left_trigger;
-    report.bytes[kValidFlag0Offset] = left ? kValidFlag0LeftTriggerMotor : kValidFlag0RightTriggerMotor;
+    report.bytes[kValidFlag0Offset] |= left ? kValidFlag0LeftTriggerMotor : kValidFlag0RightTriggerMotor;
     uint8_t* block = report.bytes + (left ? kLeftTriggerOffset : kRightTriggerOffset);
     if (curve) write_zones(block, curve, 0);
     else write_trigger(block, left ? state->left_trigger : state->right_trigger);
     return report;
   }
 
-  // Keeping either rumble bit set silences audio-driven haptics.
-  if (state->left_rumble || state->right_rumble) {
-    report.bytes[kValidFlag0Offset] = kValidFlag0CompatibleVibration | kValidFlag0HapticsSelect;
-  }
   report.bytes[kValidFlag1Offset] = kValidFlag1MicLed | kValidFlag1Lightbar | kValidFlag1PlayerLeds;
-  report.bytes[kRightRumbleOffset] = state->right_rumble;
-  report.bytes[kLeftRumbleOffset] = state->left_rumble;
   report.bytes[kMicLedOffset] = static_cast<uint8_t>(state->mic_led);
   if (update == ds5_output_update::all) {
     report.bytes[kValidFlag0Offset] |= kValidFlag0RightTriggerMotor | kValidFlag0LeftTriggerMotor;

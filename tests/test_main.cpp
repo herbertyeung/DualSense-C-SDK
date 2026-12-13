@@ -648,6 +648,25 @@ static void test_usb_independent_trigger_writes() {
   assert(packet[22] == 5 && packet[11] == 0);
   assert(ds5_set_lightbar(&device, 0, 0, 0) == DS5_OK);
   receive(0, 0x15);
+
+  assert(ds5_set_rumble(&device, 37, 91) == DS5_OK);
+  receive(3, 0x15);
+  left.resistance(0.5f, 0.25f);
+  receive(0x0b);
+  assert(packet[3] == 91 && packet[4] == 37 && packet[22] == 1 && packet[11] == 0);
+  right.curve({1.0f, 0, 0, 0, 0, 0, 0, 0, 0, 0.5f});
+  receive(0x07);
+  assert(packet[3] == 91 && packet[4] == 37 && std::memcmp(packet + 11, curve, sizeof(curve)) == 0);
+  assert(ds5_set_rumble(&device, 0, 63) == DS5_OK);
+  receive(3, 0x15);
+  left.off();
+  receive(0x0b);
+  assert(packet[3] == 63 && packet[4] == 0 && packet[22] == 5);
+  assert(ds5_set_rumble(&device, 0, 0) == DS5_OK);
+  receive(0, 0x15);
+  right.off();
+  receive(4);
+  assert(packet[3] == 0 && packet[4] == 0 && packet[11] == 5);
 }
 
 static void test_usb_trigger_validation() {
