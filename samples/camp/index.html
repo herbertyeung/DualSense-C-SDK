@@ -17,47 +17,58 @@
 <symbol id="lantern" viewBox="0 0 30 36"><path d="M6 28L2 10Q2 3 15 3T28 10L24 28Q15 33 6 28Z M6 28Q15 25 24 28M15 26Q10 22 15 16Q20 22 15 26Z"/></symbol>
 <symbol id="reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></symbol>
 <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9V15H7L13 20V4L7 9ZM17 8Q21 12 17 16M20 5Q26 12 20 19"/></symbol>
+<symbol id="orbit" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10"/><ellipse cx="16" cy="16" rx="16" ry="4" transform="rotate(-32 16 16)"/><circle cx="25" cy="4" r="1.4"/></symbol>
 </svg>
 <header>
 <div class="brand"><svg><use href="#flame"/></svg><div><h1>萤火营地</h1><small>FIREFLY CAMP</small></div></div>
 <nav>
+<button id="switch" type="button"></button>
+<button id="language" type="button">EN</button>
 <button id="connection" title="查看控制方式"><i></i><span id="device">键盘试玩</span></button>
 <button id="audio" aria-label="切换声音" title="切换声音" aria-pressed="false"><svg><use href="#sound"/></svg></button>
 <button id="listen" aria-label="启用手柄麦克风" title="启用手柄麦克风" aria-pressed="false"><svg><use href="#mic"/></svg></button>
-<button id="guide" title="操作指南 (H)" aria-label="操作指南"><svg><use href="#help"/></svg><span>操作指南</span></button>
+<button id="guide" title="操作指南 (H)" aria-label="操作指南"><svg><use href="#help"/></svg><span><span data-en="Controls">操作指南</span></span></button>
 <button id="fullscreen" aria-label="切换全屏" title="切换全屏"><svg><use href="#full"/></svg></button>
 </nav>
 </header>
 <div id="notice" role="status"></div>
-<button id="breath" hidden title="点击关闭手柄麦克风">轻吹助燃 · 强吹熄火 <meter min="0" max="1" value="0"></meter> ×</button>
-<footer>
+<button id="breath" hidden title="点击关闭手柄麦克风"><span data-en="Gentle air feeds the fire · Strong air puts it out">轻吹助燃 · 强吹熄火</span> <meter min="0" max="1" value="0"></meter> ×</button>
+<footer id="arcadeHud" hidden>
+<section><small id="scoreLabel"></small><h2 id="score"></h2><div id="stats"></div></section>
+<div class="selector"><div id="fireHint"></div><div id="profiles">
+<button data-profile="1"><kbd>1</kbd><span data-en="Single">单发</span></button>
+<button data-profile="2"><kbd>2</kbd><span data-en="Burst">三连发</span></button>
+<button data-profile="3"><kbd>3</kbd><span data-en="Full auto">机枪</span></button>
+<button id="again"><svg><use href="#reset"/></svg></button>
+</div></div></footer>
+<footer id="campHud">
 <section class="quest">
 <div id="lanterns"><svg><use href="#lantern"/></svg><svg><use href="#lantern"/></svg><svg><use href="#lantern"/></svg></div>
 <div><small id="stage"></small><h2 id="goal"></h2><div class="track"><div id="zone"></div><div id="heat"></div><b id="needle"></b></div>
 <div id="task"></div></div>
 </section>
 <div id="actions">
-<button data-act="rain"><kbd>L2</kbd>降雨</button>
-<button data-act="air"><kbd>R2</kbd>鼓风</button>
-<button data-act="wood"><kbd class="cross">×</kbd>添柴</button>
-<button data-act="water"><kbd class="circle">○</kbd>泼水</button>
+<button data-act="rain"><kbd>L2</kbd><span data-en="Rain">降雨</span></button>
+<button data-act="air"><kbd>R2</kbd><span data-en="Fan">鼓风</span></button>
+<button data-act="wood"><kbd class="cross">×</kbd><span data-en="Wood">添柴</span></button>
+<button data-act="water"><kbd class="circle">○</kbd><span data-en="Water">泼水</span></button>
 <button data-act="reset" title="重新开始" aria-label="重新开始"><svg><use href="#reset"/></svg></button>
 </div>
 </footer>
 <dialog id="panel">
-<div class="row"><h2>营地手册</h2><button id="close" aria-label="关闭">×</button></div>
+<div class="row"><h2 id="book">营地手册</h2><button id="close" aria-label="关闭">×</button></div>
 <p id="mode"></p>
 <div class="meters"><span id="motion"></span><span id="contact"></span><span id="jack"></span></div>
 <div id="map"></div>
-<p>保持金色区间的火候，依次放飞三盏天灯。熄火后按 × 重新点火。热度达到 90° 时，R2 会振动。灯条反映火候和雨势，玩家灯表示已放飞的天灯数量。</p>
-<label><input type="checkbox" id="feedback" checked> 震动、扳机与灯光</label>
-<label><input type="checkbox" id="tilt" checked> 倾斜控风</label>
+<p id="rules">保持金色区间的火候，依次放飞三盏天灯。熄火后按 × 重新点火。热度达到 90° 时，R2 会振动。灯条反映火候和雨势，玩家灯表示已放飞的天灯数量。</p>
+<label><input type="checkbox" id="feedback" checked> <span data-en="Vibration, triggers and lights">震动、扳机与灯光</span></label>
+<label><input type="checkbox" id="tilt" checked> <span id="tiltText">倾斜控风</span></label>
 </dialog>
 <dialog id="permission">
-<h2>对着手柄吹气</h2>
-<p>开启后，电脑会在本机分析这只 USB 手柄的麦克风输入。网页只接收强度值。声音不会保存或上传。环境噪声也可能影响火焰。</p>
-<p>轻吹助燃，持续强吹可以吹灭营火。切换到后台或断开手柄时停止采集。</p>
-<div class="row"><button id="cancel">取消</button><button class="gold" id="allow">开启手柄麦克风</button></div>
+<h2><span data-en="Blow into the controller">对着手柄吹气</span></h2>
+<p><span data-en="This PC processes audio from the USB controller in memory. Only the level reaches the page. No audio is saved or uploaded. Background noise can affect the flames.">开启后，电脑会在本机分析这只 USB 手柄的麦克风输入。网页只接收强度值。声音不会保存或上传。环境噪声也可能影响火焰。</span></p>
+<p><span data-en="A gentle breath feeds the fire. A sustained strong breath can put it out. Leaving the page or disconnecting the controller stops capture.">轻吹助燃，持续强吹可以吹灭营火。切换到后台或断开手柄时停止采集。</span></p>
+<div class="row"><button id="cancel"><span data-en="Cancel">取消</span></button><button class="gold" id="allow"><span data-en="Enable controller mic">开启手柄麦克风</span></button></div>
 </dialog>
-<script src="game.js"></script><script src="scene.js"></script><script src="camp.js"></script>
+<script src="game.js"></script><script src="scene.js"></script><script src="orbit.js"></script><script src="interface.js"></script><script src="camp.js"></script>
 </body></html>
