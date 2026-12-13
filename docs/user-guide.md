@@ -36,7 +36,7 @@ Useful build options:
 | --- | --- | --- |
 | `DS5_BUILD_SHARED` | `ON` | Builds `dualsense.dll` in addition to the static library. |
 | `DS5_BUILD_TESTS` | `ON` | Builds `dualsense_tests`. |
-| `DS5_BUILD_SAMPLES` | `ON` | Builds `c_api_sample` and `cpp_sample`. |
+| `DS5_BUILD_SAMPLES` | `ON` | Builds `c_api_sample`, `cpp_sample` and `usb_events`. |
 | `DS5_BUILD_TOOLS` | `ON` | Builds `dualsense_diag` and `dualsense_ship_demo`. |
 
 ### Install And Consume
@@ -98,6 +98,16 @@ The SDK validates `version == DS5_STRUCT_VERSION` for public input structs. This
 For continuous haptics, call `controller.haptics().stream(render, userData)` or `ds5_haptics_stream_start`. The audio worker requests at most 480 stereo frames per callback. Fill the left/right PCM16 pairs and return the number of frames written. Return zero to finish, or fill with zeros to keep the stream alive. Avoid blocking or calling the SDK in the callback. Keep the context alive until `stop()` returns or `playing()` reports completion. Clips and streams share the haptic output.
 
 ### USB input events
+
+Run `samples/usb_events.cpp` to try reconnection and input. The default mode reads input only. Use Triangle to reset orientation and Options or Ctrl+C to exit.
+
+```powershell
+cmake --build build-vs2026 --config Release --target usb_events
+.\build-vs2026\Release\usb_events.exe --once
+.\build-vs2026\Release\usb_events.exe
+```
+
+`--once` exits after one report or a five-second wait. With `--effects`, Cross starts a one-second haptics stream, Square plays a short tone through connected headphones or the speaker, and holding R1 enables lights and trigger resistance. With `--mic`, holding Create captures microphone frames and counts them without saving audio. Release all buttons after reconnecting before starting an effect or capture.
 
 Use `auto pad = DualSense::Controller::watchUsb(context);` to start without a controller. Optionally pass `&info` from enumeration to choose a specific device. In C use `ds5_usb_session_create`, `ds5_usb_session_poll` and `ds5_usb_session_destroy`. Poll on one thread. Only `DS5_EVENT_INPUT` has a valid snapshot. Wait for `DS5_EVENT_CONNECTED` before using outputs. On `DS5_EVENT_DISCONNECTED`, discard borrowed handles and trigger/haptics helpers and stop any separate capture. Reacquire helpers after reconnect. Outputs and capture are never replayed automatically.
 
@@ -318,7 +328,7 @@ ctest --test-dir build-nmake --output-on-failure
 | --- | --- | --- |
 | `DS5_BUILD_SHARED` | `ON` | 除静态库外，也构建 `dualsense.dll`。 |
 | `DS5_BUILD_TESTS` | `ON` | 构建 `dualsense_tests`。 |
-| `DS5_BUILD_SAMPLES` | `ON` | 构建 `c_api_sample` 和 `cpp_sample`。 |
+| `DS5_BUILD_SAMPLES` | `ON` | 构建 `c_api_sample`、`cpp_sample` 和 `usb_events`。 |
 | `DS5_BUILD_TOOLS` | `ON` | 构建 `dualsense_diag` 和 `dualsense_ship_demo`。 |
 
 ### 安装和下游集成
@@ -378,6 +388,31 @@ ds5_state_init(&state);
 SDK 会校验 public input struct 的 `version == DS5_STRUCT_VERSION`，这样可以更早发现过期 binding 或未完整初始化的结构体。
 
 ### USB 输入事件
+
+`samples/usb_events.cpp` 演示输入与自动重连。示例默认只读。按 △ 重新定零姿态，按 Options 或 Ctrl+C 退出。
+
+```powershell
+cmake --build build-vs2026 --config Release --target usb_events
+.\build-vs2026\Release\usb_events.exe --once
+.\build-vs2026\Release\usb_events.exe
+```
+
+`--once` 读取一帧后退出，最长等待约 5 秒。添加 `--effects` 后，按 × 播放一秒触觉流，按 □ 从已连接的耳机或内置扬声器播放短音，按住 R1 开启灯光和扳机阻力。添加 `--mic` 后，按住 Create 才会采集麦克风音频，只统计帧数，不保存音频。重连后先松开所有按键，再触发反馈或采集。
+
+```cpp
+DualSense::Context context;
+auto pad = DualSense::Controller::watchUsb(context);
+bool running = true;
+while (running) {
+  pad.pollEvent(16, [&](const ds5_event& event) {
+    if (event.type != DS5_EVENT_INPUT) return;
+    if (event.pressed & DS5_BUTTON_OPTIONS) running = false;
+    if (event.gesture == DS5_GESTURE_TAP) pad.resetOrientation();
+    const auto pose = pad.orientation(event.state);
+    // 在这里将 pose 交给应用。
+  });
+}
+```
 
 用 `auto pad = DualSense::Controller::watchUsb(context);` 可以在没有手柄时启动。要指定手柄，可将枚举得到的 `&info` 作为第二个参数。C 接口为 `ds5_usb_session_create`、`ds5_usb_session_poll`、`ds5_usb_session_destroy`。在同一线程轮询。只有 `DS5_EVENT_INPUT` 携带有效快照。收到 `DS5_EVENT_CONNECTED` 后再调用输出。收到 `DS5_EVENT_DISCONNECTED` 后丢弃借用的句柄和扳机、触觉辅助对象，停止单独创建的采集。重连后重新获取辅助对象，SDK 不会自动恢复输出或开启麦克风。
 

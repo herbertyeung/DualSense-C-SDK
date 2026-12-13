@@ -75,6 +75,9 @@ if(DS5_BUILD_SAMPLES)
 
   add_executable(cpp_sample samples/cpp_sample.cpp)
   target_link_libraries(cpp_sample PRIVATE dualsense_static)
+
+  add_executable(usb_events samples/usb_events.cpp)
+  target_link_libraries(usb_events PRIVATE dualsense_static)
 endif()
 
 if(DS5_BUILD_TESTS)
