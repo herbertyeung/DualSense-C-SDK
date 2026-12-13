@@ -11,6 +11,8 @@ constexpr uint8_t kValidFlag0LeftTriggerMotor = 1u << 3u;
 constexpr uint8_t kValidFlag1MicLed = 1u << 0u;
 constexpr uint8_t kValidFlag1Lightbar = 1u << 2u;
 constexpr uint8_t kValidFlag1PlayerLeds = 1u << 4u;
+constexpr uint8_t kValidFlag1AudioControl2 = 1u << 7u;
+constexpr uint8_t kSpeakerPreampPlus6Db = 0x02;
 
 constexpr uint32_t kUsbOutputReportSize = 48u;
 constexpr uint8_t kUsbOutputReportId = 0x02u;
@@ -22,6 +24,7 @@ constexpr size_t kLeftRumbleOffset = 4u;
 constexpr size_t kMicLedOffset = 9u;
 constexpr size_t kRightTriggerOffset = 11u;
 constexpr size_t kLeftTriggerOffset = 22u;
+constexpr size_t kAudioControl2Offset = 38u;
 constexpr size_t kPlayerLedsOffset = 44u;
 constexpr size_t kLightbarRedOffset = 45u;
 constexpr size_t kLightbarGreenOffset = 46u;
@@ -111,8 +114,10 @@ ds5_internal_output_report ds5_internal_build_speaker_report() {
   report.size = kUsbOutputReportSize;
   report.bytes[kReportIdOffset] = kUsbOutputReportId;
   report.bytes[kValidFlag0Offset] = (1u << 5u) | (1u << 7u);
+  report.bytes[kValidFlag1Offset] = kValidFlag1AudioControl2;
   report.bytes[6] = 0x54;
   report.bytes[8] = 3u << 4u;
+  report.bytes[kAudioControl2Offset] = kSpeakerPreampPlus6Db;
   return report;
 }
 

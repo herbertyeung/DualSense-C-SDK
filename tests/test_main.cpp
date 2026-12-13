@@ -958,9 +958,10 @@ static void test_async_speaker() {
 static void test_speaker_route_and_input_validation() {
   const auto report = ds5_internal_build_speaker_report();
   assert(report.size == 48u && report.bytes[0] == 2);
-  assert(report.bytes[1] == 0xa0 && report.bytes[2] == 0);
-  assert(report.bytes[6] >= 0x3d && report.bytes[6] <= 0x64 && report.bytes[8] == 0x30);
-  for (size_t index = 9; index < report.size; ++index) assert(report.bytes[index] == 0);
+  const uint8_t expected[48]{2, 0xa0, 0x80, 0, 0, 0, 0x54, 0, 0x30};
+  assert(std::memcmp(report.bytes, expected, 38) == 0);
+  assert(report.bytes[38] == 0x02);
+  for (size_t index = 39; index < report.size; ++index) assert(report.bytes[index] == 0);
   ds5_device device{};
   int16_t sample = 0;
   assert(ds5_play_speaker_pcm(nullptr, &sample, 1) == DS5_E_INVALID_ARGUMENT);
