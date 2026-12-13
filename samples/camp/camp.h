@@ -17,12 +17,18 @@ struct Command {
   int active = 0, feedback = 0, mic = 0, sound = 0;
   int heat = 0, wind = 0, stage = 0, actions = 0, rain = 0;
   unsigned session = 0;
+  int arcade = 0;
 
   bool read(const std::string& values) {
     std::istringstream stream(values);
     if (!(stream >> active >> feedback >> mic >> sound >> heat >> wind >> stage >> actions >> rain >> session))
       return false;
     stream >> std::ws;
+    arcade = 0;
+    if (!stream.eof()) {
+      if (!(stream >> arcade) || arcade < 0 || arcade > 3 || (arcade && mic)) return false;
+      stream >> std::ws;
+    }
     return stream.eof() && (active | feedback | mic | sound) >= 0 && (active | feedback | mic | sound) <= 1 &&
            heat >= 0 && heat <= 100 && wind >= -100 && wind <= 100 && stage >= 0 && stage <= 3 &&
            actions >= 0 && actions <= 255 && rain >= 0 && rain <= 100;
@@ -56,7 +62,7 @@ class Link {
     std::lock_guard<std::mutex> lock(mutex_);
     seen_ = now;
     if (next.session != frame_.session || !next.active || !frame_.on) next = {};
-    else next.actions |= pending_.actions;
+    else if (pending_.arcade == next.arcade) next.actions |= pending_.actions;
     pending_ = next;
     const auto result = frame_;
     frame_.pressed = frame_.gesture = 0;
