@@ -15,6 +15,41 @@ Play with a keyboard and mouse on GitHub Pages. Press **M** to switch scenes, **
 
 网页版支持键鼠试玩。按 **M** 切换场景，按 **H** 查看操作，点击 **EN / 中文** 切换语言。体验自适应扳机、触觉、体感、灯光和手柄音频，请[在 Windows 上运行 USB 演示](#萤火营地与星环射击)。
 
+### Browser SDK preview · 浏览器 SDK 本地预览
+
+The 0.5.0 development build supports one standard gamepad for basic input. For DualSense feedback, connect by USB, click **Connect USB** and choose the controller in the browser. **Gamepad** means input only. **Disconnect USB** and a battery level indicate WebHID is active. Use a WebHID-capable desktop browser on HTTPS or localhost.
+
+0.5.0 开发版支持一只标准手柄。按任意键启用基础输入。看到 **手柄 · 基础** 时，点击 **连接 USB** 并选择 DualSense，才能使用触摸、灯光、震动和自适应扳机。显示 **断开 USB** 和电量表示 WebHID 已连接。请使用支持 WebHID 的桌面浏览器，通过 HTTPS 或 localhost 打开。此功能需要下方的 Web 构建，现有线上页面和 Windows 0.4.0 包不包含这项改动。
+
+With Emscripten 4.0.20 activated, CMake, Ninja, Node.js 22 and Python available, run these commands from the repository root.
+
+```powershell
+emcmake cmake -S . -B build-web/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web/wasm
+ctest --test-dir build-web/wasm --output-on-failure
+python -m http.server 8000 --bind 127.0.0.1 --directory build-web/wasm/site
+```
+
+Open [the local demo](http://127.0.0.1:8000/). The generated `site` directory is self-contained. To integrate the controller API, copy `dualsense.js` and `dualsense.wasm` beside your page. Call `connect()` from a user gesture. Poll `read()` once per frame. It returns a snapshot or `null`. Each `setFeedback()` call replaces all output settings.
+
+```html
+<button id="connect">Connect USB</button>
+<button id="stop">Disconnect</button>
+<script src="dualsense.js"></script>
+<script>
+  const controller = new DualSenseWeb();
+  document.querySelector('#connect').onclick = async () => {
+    if (await controller.connect()) {
+      await controller.setFeedback({light: [0, 128, 255]});
+    }
+  };
+  document.querySelector('#stop').onclick = () => controller.disconnect();
+  window.addEventListener('pagehide', () => controller.disconnect());
+</script>
+```
+
+WebHID exposes raw gyro and accelerometer samples and up to two touch points. Use the Windows launcher for calibrated motion, gestures, waveform haptics and controller audio. Browser audio uses the computer's audio output.
+
 ## SDK
 
 This project provides a reusable C ABI, a small C++ RAII wrapper, diagnostic tools, samples, and a DirectX demo for exercising DualSense input, lightbar, player LEDs, microphone LED, rumble, adaptive triggers, controller audio endpoints, touchpad, and IMU data on Windows.

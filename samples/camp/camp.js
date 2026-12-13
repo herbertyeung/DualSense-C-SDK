@@ -61,9 +61,9 @@ function act(action) {
     case 'water': pending|=2;tone(154);break;
     case 'storm': pending|=4;tone(88);break;
     case 'bell': enableSound(true);pending|=8;tone(440);notify(tr('风铃叫醒了小狐狸','The chime woke the fox'));break;
-    case 'vibrate': pending|=32;notify(pad.on?tr('普通震动','Classic rumble'):tr('连接 USB 手柄体验震动','Connect a USB controller for rumble'));break;
+    case 'vibrate': pending|=32;notify(pad.on && pad.source!=='gamepad'?tr('普通震动','Classic rumble'):tr('连接 USB 手柄体验震动','Connect a USB controller for rumble'));break;
     case 'weather': notify(tr(['晴夜','阵雨','初雪'],['Clear sky','Rain','Snow'])[game.weather]);break;
-    case 'calibrate': if(pad.on){pending|=128;notify(tr('姿态已归零','Tilt centered'));}break;
+    case 'calibrate': if(native && pad.on){pending|=128;notify(tr('姿态已归零','Tilt centered'));}break;
     case 'reset': started=false;notify(tr('重新守护营火','Campfire reset'));break;
   }
 }
@@ -115,19 +115,23 @@ $('scene').onpointermove=e=>{
 $('scene').onlostpointercapture=()=>{drag=null;controls.delete('mouse');};
 $('breath').onclick=()=>setMic(false);
 let paused=false;
-function suspend(){stopArcade();drag=null;setMic(false);$('permission').close();}
+function suspend(){stopArcade();drag=null;setMic(false);$('permission').close();if(browserPad)restBrowser();}
 addEventListener('blur',()=>{paused=true;suspend();});
 addEventListener('focus',()=>{paused=false;});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
 function status(next) {
   if((!next.on && pad.on) || (next.on && next.session!==pad.session)) {stopArcade();setMic(false);lastTilt=0;$('permission').close();}
-  if(next.on && !pad.on) notify(tr('手柄已连接 · 按 Options 查看操作','Controller connected · Press Options for controls'));
+  if(next.on && !pad.on){
+    const basic=next.source==='gamepad' && !$('usb').hidden;
+    notify(basic?tr('基础输入已连接 · 点击「连接 USB」开启震动和扳机反馈','Basic input ready · Select Connect USB for rumble and trigger feedback')
+      :tr('手柄已连接 · 按 Options 查看操作','Controller connected · Press Options for controls'));
+  }
   if(!next.on && pad.on) notify(tr('手柄已断开 · 已切换键盘','Disconnected · Keyboard controls active'));
   if(next.fault && next.fault!==pad.fault) notify(['',tr('无法使用手柄麦克风，请检查录音权限','Check microphone permission for the controller'),tr('手柄音频端点不可用','Controller audio unavailable'),tr('高清触觉不可用，已改用普通震动','HD haptics unavailable. Using rumble.'),tr('陀螺仪暂不可用','Motion unavailable'),tr('反馈写入失败','Feedback failed')][next.fault]);
   if(next.fault===1) setMic(false);
   pad=next;
   if(!pad.on || paused || document.hidden)return;
-  if(!arcade && (pad.p & 16384)) {
+  if(native && !arcade && (pad.p & 16384)) {
     if($('permission').open)$('permission').close();
     else if(!dialogOpen())$('listen').click();
     return;
@@ -150,10 +154,13 @@ function pollBrowser(){
     return;
   }
   const same=pad.session===state.session;
+  const touches=state.touches||[];
   status({on:1,session:state.session,source:state.source,buttons:state.buttons,dpad:state.dpad,
-    p:state.buttons & ~(same?pad.buttons:0),d:same && state.dpad===pad.dpad?8:state.dpad,
+    battery:state.battery,pull:state.peak>=.54,gyro:state.gyroRaw,
+    p:state.pressed??(state.buttons & ~(same?pad.buttons:0)),d:same && state.dpad===pad.dpad?8:state.dpad,
     lx:state.leftX,ly:state.leftY,rx:state.rightX,ry:state.rightY,
-    l:state.leftTrigger,r:state.rightTrigger,n:0,level:0,tilt:0,pitch:0});
+    l:state.leftTrigger,r:state.rightTrigger,n:touches.length,x:touches[0]?.x,y:touches[0]?.y,
+    level:0,tilt:0,pitch:0});
 }
 async function sync(){
   const active=!paused && !document.hidden && !dialogOpen();
@@ -178,6 +185,7 @@ function instruments(){
   text('motion',pad.on && !basic?tr('倾角 ','Roll ')+Math.round(pad.tilt)+tr('°  俯仰 ','°  Pitch ')+Math.round(pad.pitch)+'°':tr('可用鼠标拖动画面','Mouse controls available'));
   text('contact',pad.on?tr('触点 ','Touches ')+pad.n+'  L2 / R2  '+Math.round(100*pad.l)+' / '+Math.round(100*pad.r):'');
   text('jack',native && pad.on?(pad.jack?tr('有线耳机','Headphones'):tr('内置扬声器','Built-in speaker')):'');
+  if(browserPad)browserLabels();
   $('breath').querySelector('meter').value=pad.level||0;
 }
 function hud(input){
@@ -217,11 +225,15 @@ let prev=performance.now(),lastHud=0;
 function frame(now) {
   const dt=Math.min(.08,(now-prev)/1000); prev=now;
   if(native && pad.on && now-lastPad>1500)status({on:0});
-  if(browserPad){pending=0;pollBrowser();}
+  if(browserPad)pollBrowser();
   const input=readInput(dt);
   if(!dialogOpen() && !document.hidden && !paused) {
     if(arcade)updateArcade(dt);
     else updateCamp(dt,input);
+  }
+  if(browserPad){
+    if(browserPad.usb)browserFeedback(now);
+    pending=0;
   }
   if(now-lastHud>65){instruments();hud(input);lastHud=now;}
   requestAnimationFrame(frame);
@@ -235,6 +247,7 @@ function updateCamp(dt,input){
     if(!started)game.wind=ease(game.wind,input.wind,6,dt);
     draw(game,input.lure);
 }
+if(browserPad)setupBrowser();
 if(location.hash==='#arcade')switchDemo();else localize();
 instruments();hud(readInput(0));requestAnimationFrame(frame);
 if(native)sync();

@@ -7,7 +7,7 @@ set_target_properties(dualsense_web PROPERTIES
 target_link_options(dualsense_web PRIVATE
   --no-entry -sSTANDALONE_WASM=1 -sFILESYSTEM=0
   "-sEXPORTED_FUNCTIONS=_ds5_input,_ds5_decode,_ds5_output,_ds5_report,_ds5_encode")
-foreach(asset index.html camp.css camp.js game.js scene.js interface.js orbit.js dualsense.js)
+foreach(asset index.html camp.css camp.js game.js scene.js interface.js orbit.js dualsense.js browser.js)
   configure_file(samples/camp/${asset} site/${asset} COPYONLY)
 endforeach()
 
@@ -16,5 +16,7 @@ if(DS5_BUILD_TESTS)
   enable_testing()
   add_test(NAME web_gamepad COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_gamepad.test.js")
   add_test(NAME web_codec COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_codec.test.js"
+           "$<TARGET_FILE:dualsense_web>")
+  add_test(NAME web_hid COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_hid.test.js"
            "$<TARGET_FILE:dualsense_web>")
 endif()

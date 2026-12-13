@@ -87,6 +87,7 @@ footer{bottom:12px;flex-direction:row;align-items:flex-end}header{top:12px}
 #actions{width:auto}#actions button{height:36px}.track{width:30vw}
 }
 [hidden]{display:none!important}
+#usb{width:auto;padding:0 11px;font-size:13px;color:var(--sage);background:#102838;border-color:#a6eee277}
 #switch,#language{width:auto;font-weight:600;padding:0 14px}
 #switch{border-color:var(--gold);color:var(--gold);background:#121933cd}
 #language{font-size:13px}
