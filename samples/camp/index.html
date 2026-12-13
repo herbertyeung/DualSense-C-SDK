@@ -32,6 +32,13 @@
 <button id="fullscreen" aria-label="切换全屏" title="切换全屏"><svg><use href="#full"/></svg></button>
 </nav>
 </header>
+<aside id="usbHint" hidden aria-labelledby="usbTitle">
+<svg aria-hidden="true"><use href="#help"/></svg>
+<div><strong id="usbTitle" data-en="Basic input only">手柄已连接 · 仅基础输入</strong>
+<span data-en="Rumble and adaptive triggers are off">震动和自适应扳机尚未开启</span></div>
+<button id="usbEnable" type="button" data-en="Enable USB feedback">连接 USB 开启反馈</button>
+<button id="usbLater" type="button" data-en="Not now">暂不</button>
+</aside>
 <div id="notice" role="status"></div>
 <button id="breath" hidden title="点击关闭手柄麦克风"><span data-en="Gentle air feeds the fire · Strong air puts it out">轻吹助燃 · 强吹熄火</span> <meter min="0" max="1" value="0"></meter> ×</button>
 <footer id="arcadeHud" hidden>

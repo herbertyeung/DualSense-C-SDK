@@ -1,15 +1,19 @@
 'use strict';
 
 let pulseUntil=0, triggerUntil=0, lastProfile=-1, pulse=[0,0], feedbackActive=false;
+let hintDismissed=false;
 
 function setupBrowser(){
   $('listen').hidden=true;
   $('tilt').closest('label').hidden=true;
   $('usb').hidden=!navigator.hid || location.protocol==='file:';
+  $('usbLater').onclick=()=>{hintDismissed=true;$('usbHint').hidden=true;};
+  $('usbEnable').onclick=()=>$('usb').click();
   $('usb').onclick=async()=>{
-    $('usb').disabled=true;
+    $('usb').disabled=$('usbEnable').disabled=true;
     try {
       if(browserPad.usb){
+        hintDismissed=true;
         await browserPad.disconnect();
         notify(tr('USB 反馈已关闭','USB feedback off'));
       } else if(await browserPad.connect()){
@@ -21,7 +25,7 @@ function setupBrowser(){
           ? tr('缺少 dualsense.wasm，请使用 Web 构建目录。','Missing dualsense.wasm. Serve the Web build directory.')
           : tr('无法连接。请检查 USB 数据线并在授权窗口选择 DualSense。','Check your USB cable and select DualSense in the device picker.'));
     } finally {
-      $('usb').disabled=false;
+      $('usb').disabled=$('usbEnable').disabled=false;
       browserLabels();
     }
   };
@@ -30,6 +34,9 @@ function setupBrowser(){
 
 function browserLabels(){
   const connected=browserPad.usb;
+  if(!pad.on)hintDismissed=false;
+  $('usbHint').hidden=connected || $('usb').hidden || pad.source!=='gamepad' || hintDismissed;
+  $('usb').classList.toggle('available',!connected);
   text('usb',connected?tr('断开 USB','Disconnect USB'):tr('连接 USB','Connect USB'));
   $('usb').title=connected?tr('断开 WebHID，保留基础输入','Disconnect WebHID and keep basic input'):
     tr('授权 DualSense 触摸、灯光、震动和扳机反馈','Enable DualSense touch, lights, rumble and adaptive triggers');

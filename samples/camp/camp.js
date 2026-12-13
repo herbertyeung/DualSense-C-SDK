@@ -121,11 +121,8 @@ addEventListener('focus',()=>{paused=false;});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
 function status(next) {
   if((!next.on && pad.on) || (next.on && next.session!==pad.session)) {stopArcade();setMic(false);lastTilt=0;$('permission').close();}
-  if(next.on && !pad.on){
-    const basic=next.source==='gamepad' && !$('usb').hidden;
-    notify(basic?tr('基础输入已连接 · 点击「连接 USB」开启震动和扳机反馈','Basic input ready · Select Connect USB for rumble and trigger feedback')
-      :tr('手柄已连接 · 按 Options 查看操作','Controller connected · Press Options for controls'));
-  }
+  if(next.on && !pad.on && (native || $('usb').hidden))
+    notify(tr('手柄已连接 · 按 Options 查看操作','Controller connected · Press Options for controls'));
   if(!next.on && pad.on) notify(tr('手柄已断开 · 已切换键盘','Disconnected · Keyboard controls active'));
   if(next.fault && next.fault!==pad.fault) notify(['',tr('无法使用手柄麦克风，请检查录音权限','Check microphone permission for the controller'),tr('手柄音频端点不可用','Controller audio unavailable'),tr('高清触觉不可用，已改用普通震动','HD haptics unavailable. Using rumble.'),tr('陀螺仪暂不可用','Motion unavailable'),tr('反馈写入失败','Feedback failed')][next.fault]);
   if(next.fault===1) setMic(false);
