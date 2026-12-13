@@ -47,10 +47,11 @@ int16_t read_i16_le(const uint8_t* bytes) {
 
 uint8_t battery_percent(uint8_t status) {
   const unsigned charging = status >> 4;
+  const unsigned band = status & 0x0fu;
+  if (band > 10u) return 0u;
   if (charging == 2u) return 100u;
   if (charging > 2u) return 0u;
   // Charging and discharging report 10% bands. Use the midpoint as in hid-playstation.
-  const unsigned band = status & 0x0fu;
   return static_cast<uint8_t>(std::min(100u, band * 10u + 5u));
 }
 

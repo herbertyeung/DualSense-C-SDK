@@ -244,6 +244,13 @@ static void test_usb_battery_status() {
     assert(ds5_internal_parse_input_report(report, sizeof(report), DS5_TRANSPORT_USB, &state) == DS5_OK);
     assert(state.battery_percent == sample.percent);
   }
+  for (uint8_t band = 11; band <= 15; ++band) {
+    for (uint8_t charging = 0; charging <= 2; ++charging) {
+      report[53] = static_cast<uint8_t>((charging << 4) | band);
+      assert(ds5_internal_parse_input_report(report, sizeof(report), DS5_TRANSPORT_USB, &state) == DS5_OK);
+      assert(state.battery_percent == 0);
+    }
+  }
 }
 
 static void test_usb_poll_reads_one_queued_report_at_a_time() {
