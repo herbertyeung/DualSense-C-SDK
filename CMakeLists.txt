@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(dualsense_sdk VERSION 0.4.0 LANGUAGES C CXX)
+project(dualsense_sdk VERSION 0.5.0 LANGUAGES C CXX)
 
 option(DS5_BUILD_SHARED "Build dualsense shared library" ON)
 option(DS5_BUILD_TESTS "Build dualsense tests" ON)
@@ -12,6 +12,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
+set(DS5_PROTOCOL_SOURCES
+  src/protocol.cpp
+  src/report_parser.cpp
+  src/output_report.cpp
+)
+
+if(EMSCRIPTEN)
+  include(web/wasm.cmake)
+  return()
+endif()
+
 if(NOT WIN32)
   message(FATAL_ERROR "dualsense_sdk v1 targets Windows 10/11 only")
 endif()
@@ -21,8 +32,7 @@ add_library(dualsense_objects OBJECT
   src/core.cpp
   src/hid_backend_win.cpp
   src/audio_wasapi_win.cpp
-  src/report_parser.cpp
-  src/output_report.cpp
+  ${DS5_PROTOCOL_SOURCES}
 )
 target_include_directories(dualsense_objects
   PUBLIC
@@ -103,6 +113,7 @@ if(DS5_BUILD_TESTS)
   find_program(DS5_NODE node)
   if(DS5_NODE)
     add_test(NAME camp_game COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/camp_game.test.js")
+    add_test(NAME web_gamepad COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_gamepad.test.js")
   endif()
   set_tests_properties(dualsense_tests PROPERTIES
     LABELS "unit;sdk;parser;output;demo"

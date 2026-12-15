@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.0
+
+- Added a browser SDK that shares the C++ USB report codec with Windows through WebAssembly. Copy `dualsense.js` and `dualsense.wasm` into a web project to use it.
+- Added standard Gamepad input to both online demos. Choose **Connect USB** in a WebHID browser for touch points, raw motion samples, battery status, lightbar, rumble and adaptive triggers.
+- Updated the Windows SDK headers, runtime and CMake package to 0.5.0. The Windows C ABI is unchanged.
+
 ## 0.4.0
 
 - Repackaged the Windows x64 SDK and standalone USB demo from the 0.3.0 preview with matching 0.4.0 headers, runtime and CMake metadata. The C ABI and hardware features are unchanged.
