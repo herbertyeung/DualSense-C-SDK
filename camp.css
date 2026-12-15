@@ -19,6 +19,9 @@ h1,h2,p{margin:0}
 h1{font:700 32px/1.2 "STKaiti","KaiTi","SimSun",serif;letter-spacing:.14em}
 small{display:block;font:600 10px/1.5 "Segoe UI",sans-serif;color:var(--gold);letter-spacing:.33em}
 .brand small{margin-top:5px}
+#github{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;margin:0 auto 0 18px;padding:0 10px;height:34px;border:1px solid #fff4dd35;border-radius:18px;background:#0b1d2a99;color:var(--milk);font-size:13px;font-weight:600;text-decoration:none}
+#github svg{width:13px;height:13px;color:var(--gold)}
+#github:hover,#github:focus-visible{color:var(--gold);border-color:currentColor}
 #connection{border:0;background:transparent;font-size:14px;padding:0 9px}
 #connection:hover{color:var(--gold)}
 i{width:7px;height:7px;background:var(--gold);border-radius:50%;box-shadow:0 0 10px currentColor}
@@ -128,6 +131,7 @@ body:has(#usbHint:not([hidden])) #notice{top:calc(max(13.5vh,4.6vh + 68px) + 86p
 #again{padding:0}
 html:lang(en) #map{grid-template-columns:1fr}
 html:lang(en) #actions button{padding:0 10px}
+@media(max-width:1180px){.brand svg{display:none}}
 @media(max-width:1120px){
   #guide span,#connection span{display:none}#guide{padding:0}
   #connection{padding:0;min-width:15px}
@@ -135,7 +139,7 @@ html:lang(en) #actions button{padding:0 10px}
 }
 @media(max-width:1370px){#breath{top:14%}#notice{top:23%}}
 @media(max-width:870px){
-  .brand svg{display:none}nav{gap:5px}
+  nav{gap:5px}
   #actions button,html:lang(en) #actions button{padding:0 6px;gap:4px}
   #profiles button{padding:0 9px;gap:4px}
   #language,#switch{padding:0 9px;font-size:12px}
@@ -143,6 +147,7 @@ html:lang(en) #actions button{padding:0 10px}
 }
 @media(max-width:700px){
   header{flex-wrap:wrap;gap:9px}
+  #github{margin:0 0 0 auto}
   nav{width:100%;justify-content:space-between}
   #arcadeHud{align-items:center;gap:10px}
   #arcadeHud section{display:flex;gap:10px;align-items:baseline}

@@ -67,6 +67,7 @@ function localize() {
 
 function localizeLabels(){
   const labels={audio:['切换声音','Toggle sound'],guide:['操作指南 (H)','Controls (H)'],
+    github:['在新标签页打开 GitHub 项目','Open the project on GitHub in a new tab'],
     fullscreen:['切换全屏','Toggle fullscreen'],connection:['查看控制方式','Show controls'],
     language:['切换到英文','Switch to Chinese'],close:['关闭','Close'],again:['重新开始','Restart'],
     breath:['点击关闭手柄麦克风','Click to stop controller mic']};
