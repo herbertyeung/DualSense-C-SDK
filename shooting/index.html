@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Range 07 · DualSense Experience Lab</title>
 <link rel="stylesheet" href="range.css">
+<link rel="stylesheet" href="../navigation.css">
 <script src="../dualsense.js"></script>
 <script type="module" src="main.js"></script>
 </head>
@@ -13,13 +14,20 @@
 <canvas id="effects" aria-hidden="true"></canvas>
 <div id="shade"></div>
 <header>
-<a href="../#arcade" id="exit" title="Orbit Arcade">‹</a>
-<div class="brand"><b>RANGE <em>07</em></b><small>DUALSENSE LAB</small></div>
-<span id="device"></span>
-<button id="usb">连接 USB</button>
+<div class="brand">
+<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15"/><circle cx="20" cy="20" r="9"/><path d="M20 1v11m0 16v11M1 20h11m16 0h11"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg>
+<div><h1 data-en="Range 07">射击训练场</h1><small data-en="DUALSENSE / USB">RANGE 07</small></div>
+</div>
+<a id="github" href="https://github.com/herbertyeung/DualSense-C-SDK" target="_blank" rel="noopener noreferrer">GitHub<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+<nav>
+<a href="../" id="exit" title="Firefly Camp (Create / M)">← <span data-en="Camp">营地</span></a>
 <button id="lang">EN</button>
-<button id="full" data-en="Fullscreen">全屏</button>
-<button id="pause" data-en="Pause">暂停</button>
+<button id="usb">连接 USB</button>
+<button id="connection"><span id="device"></span></button>
+<button id="audio" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9V15H7L13 20V4L7 9ZM17 8Q21 12 17 16M20 5Q26 12 20 19"/></svg></button>
+<button id="pause"><svg viewBox="0 0 24 24"><path d="M12 6Q7 4 5 6Q2 8 1.5 17Q2 22 8 16H16Q22 22 22.5 17Q22 8 19 6Q17 4 12 6ZM5 11h5M7.5 8.5v5M15.5 12h.2M18.5 9.5h.2"/></svg><span id="pauseLabel"></span></button>
+<button id="full"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button>
+</nav>
 <button id="stop" data-en="Stop feedback">停止反馈</button>
 </header>
 <div id="reticle"><i></i><i></i><i></i><i></i></div>
@@ -35,7 +43,7 @@
 </footer>
 <dialog id="menu" open>
 <small>DUALSENSE EXPERIENCE LAB　 /　 2.0</small>
-<h1 id="title">射击训练场</h1>
+<h2 id="title">射击训练场</h2>
 <p id="info">正在加载场景…</p>
 <button id="resume" disabled data-en="Enter range">进入训练场</button>
 <button id="connect">连接 USB</button>
@@ -50,6 +58,9 @@
 <label><span data-en="Camera kick">镜头后坐</span><input id="shake" type="checkbox"></label>
 <label><span data-en="Reduce motion">减少动态效果</span><input id="reduced" type="checkbox"></label>
 </div></details>
-<p data-en="Mouse or right stick to look · P locks the pointer · A/D to strafe · Hold R2 to charge the Core, release to fire. Options / Esc to pause. Zero disables a channel.">鼠标或右摇杆转向，P 锁定鼠标，A/D 横移。能量核心按住 R2 蓄力，松开发射。Options / Esc 暂停。强度调至零可关闭对应反馈。</p>
+<details id="controls"><summary data-en="Controls · H">操作指南 · H</summary>
+<p data-en="Mouse or right stick to look · P locks the pointer · A/D to strafe · L2 / right click to aim · R2 / left click to fire · Square / R to reload · L1 R1 / Q E to switch weapons.">鼠标或右摇杆转向，P 锁定鼠标，A/D 横移。L2 / 右键瞄准，R2 / 左键射击，□ / R 换弹，L1 R1 / Q E 切枪。</p>
+<p data-en="Hold R2 to charge the Core, release to fire. Options / Esc to pause. Create / M to return to Camp. Zero disables a channel.">能量核心按住 R2 蓄力，松开发射。Options / Esc 暂停，Create / M 返回营地。强度调至零可关闭对应反馈。</p>
+</details>
 </dialog>
 </body></html>

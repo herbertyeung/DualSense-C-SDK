@@ -126,6 +126,7 @@ function status(next) {
   if(!next.on && pad.on) notify(tr('手柄已断开 · 已切换键盘','Disconnected · Keyboard controls active'));
   if(next.fault && next.fault!==pad.fault) notify(['',tr('无法使用手柄麦克风，请检查录音权限','Check microphone permission for the controller'),tr('手柄音频端点不可用','Controller audio unavailable'),tr('高清触觉不可用，已改用普通震动','HD haptics unavailable. Using rumble.'),tr('陀螺仪暂不可用','Motion unavailable'),tr('反馈写入失败','Feedback failed')][next.fault]);
   if(next.fault===1) setMic(false);
+  const ignoreCreate=next.session!==pad.session;
   pad=next;
   if(!pad.on || paused || document.hidden)return;
   if(native && !arcade && (pad.p & 16384)) {
@@ -135,7 +136,7 @@ function status(next) {
   }
   if(pad.p & 512) return help();
   if(dialogOpen())return;
-  if(pad.p & 256)return switchDemo();
+  if(!ignoreCreate && (pad.p & 256))return switchDemo();
   if(arcade)return arcadePad();
   const commands=['weather','wood','water','calibrate','vibrate','bell',null,null,null,null,'reset',null,null,'storm'];
   commands.forEach((action,i)=>{if(pad.p & (1<<i))act(action);});
@@ -245,6 +246,12 @@ function updateCamp(dt,input){
     draw(game,input.lure);
 }
 if(browserPad)setupBrowser();
-if(location.hash==='#arcade')switchDemo();else localize();
+localize();
+function followRangeLink(){
+  if(location.hash==='#arcade' || location.hash==='#range')switchDemo(true);
+}
+addEventListener('hashchange',followRangeLink);
+addEventListener('pageshow',e=>{if(e.persisted)paused=!document.hasFocus();});
+followRangeLink();
 instruments();hud(readInput(0));requestAnimationFrame(frame);
 if(native)sync();

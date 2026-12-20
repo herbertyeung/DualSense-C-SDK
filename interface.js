@@ -45,7 +45,7 @@ function localize() {
   document.querySelector('.brand small').textContent=english?'DUALSENSE  /  USB':arcade?'ORBIT ARCADE':'FIREFLY CAMP';
   document.querySelector('.brand use').setAttribute('href',arcade?'#orbit':'#flame');
   $('language').textContent=tr('EN','中文');
-  $('switch').textContent=arcade?tr('← 营地','← Camp'):tr('星环射击 →','Arcade →');
+  $('switch').textContent=arcade?tr('← 营地','← Camp'):tr('训练场 →','Range →');
   $('switch').title=tr('切换演示','Switch demo')+' (Create / M)';
   $('book').textContent=arcade?tr('射击手册','Arcade controls'):tr('营地手册','Camp controls');
   $('tiltText').textContent=arcade?tr('按住 L2 倾斜微调','Tilt with L2'):tr('倾斜控风','Tilt for wind');

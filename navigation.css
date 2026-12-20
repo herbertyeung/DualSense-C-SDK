@@ -1,0 +1,54 @@
+/* Keep the scene switch in the same slot, independent of language or device. */
+:root{--edge:clamp(24px,4.1vw,80px)}
+header,header nav,header .brand,header #github{display:flex;align-items:center}
+header{position:fixed;top:4.6vh;left:var(--edge);right:var(--edge);justify-content:space-between;pointer-events:none;color:var(--milk);font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+header nav{gap:10px;pointer-events:auto}
+header .brand{gap:13px;text-shadow:0 2px 12px #07111e}
+header svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px}
+header .brand svg{width:49px;height:55px;color:var(--gold);stroke-width:1.45}
+header h1{margin:0;font:700 32px/1.2 "STKaiti","KaiTi","SimSun",serif;letter-spacing:.14em}
+html:lang(en) header h1{font:700 30px/1.2 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.03em}
+header .brand small{margin-top:5px;display:block;font:600 10px/1.5 "Segoe UI",sans-serif;color:var(--gold);letter-spacing:.33em}
+header #github{pointer-events:auto;gap:6px;margin:0 auto 0 18px;padding:0 10px;height:34px;border:1px solid #fff4dd35;border-radius:18px;background:#0b1d2a99;color:var(--milk);font-size:13px;font-weight:600;text-decoration:none}
+header #github svg{width:13px;height:13px;color:var(--gold)}
+header nav button,header #exit{display:inline-flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap;font:inherit;cursor:pointer;color:inherit;background:#0b1d2a99;border:1px solid #fff4dd35;border-radius:24px;height:44px;width:44px;padding:0}
+header nav [hidden]{display:none!important}
+header #switch,header #exit{width:105px;font-weight:600;border-color:var(--gold);color:var(--gold);background:#121933cd}
+header #language,header #lang{width:58px;font-size:13px;font-weight:600}
+header #usb{width:124px;padding:0;font-size:13px;color:#a6eee2;background:#102838;border-color:#a6eee277}
+header #usb.available{color:#071b2d;background:var(--gold);border:0;font-weight:700}
+header #connection{width:164px;border:0;background:transparent;font-size:14px;padding:0}
+header #device{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header #guide,header #pause{width:130px;padding:0}
+header nav button:hover,header nav button:focus-visible,header #switch:hover,header #exit:hover{background:var(--gold);color:#071b2d}
+header nav :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+@media(max-width:1200px){
+  header #guide span,header #pause span,header #device{display:none}
+  header #guide,header #pause{width:44px}
+  header #connection{width:16px;min-width:16px}
+}
+@media(max-width:1180px){header .brand svg{display:none}}
+@media(max-width:900px){
+  header nav{gap:5px}
+  header h1,html:lang(en) header h1{font-size:21px}
+  header #language,header #lang{width:44px;padding:0}
+  header #switch,header #exit{width:85px;font-size:13px;padding:0}
+}
+@media(max-width:780px){
+  header{top:20px;flex-wrap:wrap;gap:9px}
+  header #github{margin:0 0 0 auto}
+  header nav{width:100%;justify-content:space-between}
+  header .brand small{font-size:8px}
+  header nav button,header #pause,header #guide,header nav button:has(svg):not(#guide),header #exit{width:34px;min-width:34px;height:34px}
+  header #switch,header #exit{width:82px}
+  header #usb{width:104px;font-size:12px}
+}
+@media(max-width:460px){
+  :root{--edge:12px}
+  header #connection{display:none}
+  header #language,header #lang{width:36px;font-size:12px}
+  header #switch,header #exit{width:70px;font-size:12px;gap:3px}
+  header #usb{width:88px;font-size:11px}
+}
+@media(max-width:350px){header nav{flex-wrap:wrap}}
+@media(max-height:610px) and (min-width:620px){header{top:12px}}

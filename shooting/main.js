@@ -45,6 +45,7 @@ for(const key in settings){
   el.oninput=()=>{
     settings[key]=el.type==='range'?el.valueAsNumber/100:el.checked;
     sync(key);save();
+    if(key==='volume')labels();
   };
 }
 
@@ -56,7 +57,21 @@ function labels(){
     text(id,connecting?tr('连接中…','Connecting…'):usb?tr('断开 USB','Disconnect USB'):tr('连接 USB','Connect USB'));
     $(id).disabled=connecting || !navigator.hid;
   }
-  text('pause',playing?tr('暂停','Pause'):tr('已暂停','Paused'));
+  $('usb').hidden=!navigator.hid;
+  $('usb').classList.toggle('available',!usb);
+  $('connection').classList.toggle('online',!!pad);
+  $('audio').setAttribute('aria-pressed',String(settings.volume>0));
+  text('pauseLabel',playing?tr('暂停','Pause'):tr('操作指南','Controls'));
+  for(const [id,label] of Object.entries({
+    exit:tr('返回营地','Return to Camp')+' (Create / M)',
+    full:tr('切换全屏','Toggle fullscreen')+' (F)',
+    audio:tr('切换声音','Toggle sound'),
+    connection:$('device').textContent,
+    pause:$('pauseLabel').textContent+' (H)'
+  })){
+    $(id).title=label;
+    $(id).setAttribute('aria-label',label);
+  }
   text('title',started?tr('训练已暂停','Paused'):tr('射击训练场','Shooting range'));
   text('resume',started?tr('继续训练','Resume'):tr('进入训练场','Enter range'));
   text('info',status || (usb?tr('USB 已连接。进入训练场后启用反馈。','USB connected. Enter to activate feedback.'):
@@ -73,7 +88,24 @@ function localize(){
   }
   labels();
 }
-$('lang').onclick=()=>{english=!english;localize();};
+$('lang').onclick=()=>{
+  english=!english;
+  localize();
+  const code=tr('zh','en');
+  try{
+    if(location.hostname==='127.0.0.1')document.cookie='ds5CampLang='+code+'; SameSite=Strict; Path=/; Max-Age=31536000';
+    else localStorage.setItem('ds5CampLang',code);
+  }catch{}
+};
+let previousVolume=.45;
+$('audio').onclick=()=>{
+  if(settings.volume){
+    previousVolume=settings.volume;
+    settings.volume=0;
+  }else settings.volume=previousVolume;
+  sync('volume');save();labels();
+  if(playing)sound.start(settings.volume);
+};
 
 function pause(reason=''){
   playing=false;
@@ -100,13 +132,25 @@ function resume(){
   labels();
 }
 $('resume').onclick=resume;
-$('pause').onclick=()=>{if(playing)pause();};
+$('pause').onclick=()=>{
+  if(playing)pause();
+  $('menu').querySelector('details').open=false;
+  $('controls').open=true;
+};
+$('connection').onclick=()=>{
+  if(playing)pause();
+  $('menu').querySelector('details').open=true;
+  $('connect').focus();
+};
 $('stop').onclick=()=>pause(tr('已停止反馈。选择继续才会恢复。','Feedback stopped. Select Resume to reactivate.'));
-$('exit').onclick=async e=>{
-  e.preventDefault();
+async function returnToCamp(){
   await pause();
   await sdk.disconnect();
   location.assign($('exit').href);
+}
+$('exit').onclick=e=>{
+  e.preventDefault();
+  void returnToCamp();
 };
 $('usb').onclick=$('connect').onclick=async()=>{
   if(connecting)return;
@@ -157,6 +201,8 @@ const buttons=weapons.map((weapon,i)=>{
 
 addEventListener('keydown',e=>{
   if(e.repeat)return;
+  if(e.code==='KeyM' && !e.ctrlKey && !e.altKey && !e.metaKey)return void returnToCamp();
+  if(e.code==='KeyH' && !e.ctrlKey && !e.altKey && !e.metaKey)return $('pause').click();
   if(e.code==='Escape' && playing)return void pause();
   if(e.code==='KeyF')return $('full').click();
   if(!playing)return;
@@ -215,6 +261,7 @@ function update(){
   previous=now;
   const c=input.read();
   pad=c.pad;
+  if(c.pressed&256 && document.hasFocus() && !document.hidden)void returnToCamp();
   if(c.lost && playing)pause(tr('设备已断开，可重新连接或继续试玩。','Controller lost. Reconnect or continue without USB.'));
   if(c.pressed & 516 && playing)pause();
   else if(!playing && c.pressed&2)resume();
@@ -269,6 +316,6 @@ try{
   frame=requestAnimationFrame(update);
 }catch(error){
   console.error(error);
-  status=tr('需要 WebGL 2。请启用图形加速或返回星环射击。','Enable WebGL 2 or return to Orbit Arcade.');
+  status=tr('需要 WebGL 2。请启用图形加速或返回营地。','Enable WebGL 2 or return to Camp.');
 }
 localize();

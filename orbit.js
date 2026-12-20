@@ -190,16 +190,12 @@ function stopArcade() {
   pending=0;
   controls.clear();
 }
-function switchDemo() {
-  const held=pressure()>.22;
+async function switchDemo(redirect=false) {
+  paused=true;
   suspend();
-  arcade=!arcade;
-  if(arcade)drawOrbit??=makeOrbitScene($('scene'));
-  orbit.cancel(held);
-  document.body.classList.toggle('arcade',arcade);
-  $('campHud').hidden=arcade;$('arcadeHud').hidden=!arcade;$('listen').hidden=arcade || !native;
-  document.body.classList.remove('immersive');
-  localize();instruments();hud(readInput(0));
+  await browserPad?.disconnect();
+  if(redirect===true)location.replace('shooting/');
+  else location.assign('shooting/');
 }
 function selectProfile(mode){
   if(mode===orbit.mode)return;
