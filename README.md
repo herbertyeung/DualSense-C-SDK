@@ -6,10 +6,10 @@ Windows USB-first C SDK for Sony PlayStation 5 DualSense controllers.
 
 ## Web demos · 在线试玩
 
-| [Play Firefly Camp · 萤火营地](https://herbertyeung.github.io/DualSense-C-SDK/) | [Play Orbit Arcade · 星环射击](https://herbertyeung.github.io/DualSense-C-SDK/#arcade) |
+| [Play Firefly Camp · 萤火营地](https://herbertyeung.github.io/DualSense-C-SDK/) | [Play Range 07 · 射击训练场](https://herbertyeung.github.io/DualSense-C-SDK/shooting/) |
 | :---: | :---: |
-| [![Firefly Camp · 萤火营地](docs/images/firefly-camp.png)](https://herbertyeung.github.io/DualSense-C-SDK/) | [![Orbit Arcade · 星环射击](docs/images/orbit-arcade.png)](https://herbertyeung.github.io/DualSense-C-SDK/#arcade) |
-| Keep the fire burning to launch three lanterns. · 控制火候，放飞三盏天灯。 | Hit moving rings and build a combo. · 击中移动光环，挑战连击。 |
+| [![Firefly Camp · 萤火营地](docs/images/firefly-camp.png)](https://herbertyeung.github.io/DualSense-C-SDK/) | [![Range 07 · 射击训练场](docs/images/range-07.png)](https://herbertyeung.github.io/DualSense-C-SDK/shooting/) |
+| Keep the fire burning to launch three lanterns. · 控制火候，放飞三盏天灯。 | Hold R2 to charge, then release to shatter a target. · 按住 R2 蓄力，松开击碎靶子。 |
 
 Play with a keyboard and mouse or press a button on one standard gamepad. Press **M** to switch scenes, **H** for controls, or **EN / 中文** to change language.
 
