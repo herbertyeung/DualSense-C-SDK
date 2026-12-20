@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Range 07 · DualSense Experience Lab</title>
+<link rel="stylesheet" href="range.css">
+<script src="../dualsense.js"></script>
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<canvas id="world" aria-label="3D shooting range"></canvas>
+<canvas id="effects" aria-hidden="true"></canvas>
+<div id="shade"></div>
+<header>
+<a href="../#arcade" id="exit" title="Orbit Arcade">‹</a>
+<div class="brand"><b>RANGE <em>07</em></b><small>DUALSENSE LAB</small></div>
+<span id="device"></span>
+<button id="usb">连接 USB</button>
+<button id="lang">EN</button>
+<button id="full" data-en="Fullscreen">全屏</button>
+<button id="pause" data-en="Pause">暂停</button>
+<button id="stop" data-en="Stop feedback">停止反馈</button>
+</header>
+<div id="reticle"><i></i><i></i><i></i><i></i></div>
+<div id="marker">×</div>
+<div id="message" role="status"></div>
+<footer>
+<section id="score"><small data-en="HITS / SHOTS">命中 / 射击</small><strong id="hits"></strong>
+<small id="destroyed"></small>
+<label>L2 <meter id="l"></meter></label><label>R2 <meter id="r"></meter></label></section>
+<nav><div id="weapons"></div><small data-en="L2 / RMB   Aim　 R2 / LMB   Fire　 □ / R   Reload　 L1 R1 / Q E   Switch">L2 / 右键　瞄准　 R2 / 左键　射击　 □ / R　换弹　 L1 R1 / Q E　切枪</small></nav>
+<section id="ammo"><small id="mode"></small><strong id="rounds"></strong><span id="size"></span>
+<div id="bar"></div></section>
+</footer>
+<dialog id="menu" open>
+<small>DUALSENSE EXPERIENCE LAB　 /　 2.0</small>
+<h1 id="title">射击训练场</h1>
+<p id="info">正在加载场景…</p>
+<button id="resume" disabled data-en="Enter range">进入训练场</button>
+<button id="connect">连接 USB</button>
+<details open><summary data-en="Feedback & comfort">反馈与舒适度</summary>
+<div class="settings">
+<label><span data-en="Strength">总强度</span><input id="level" type="range"></label>
+<label><span data-en="Volume">音量</span><input id="volume" type="range"></label>
+<label><span data-en="Rumble">震动</span><input id="rumble" type="range"></label>
+<label><span data-en="Triggers">扳机</span><input id="trigger" type="range"></label>
+<label><span data-en="Lightbar">灯光</span><input id="lights" type="checkbox"></label>
+<label><span data-en="Flash">闪光</span><input id="flash" type="checkbox"></label>
+<label><span data-en="Camera kick">镜头后坐</span><input id="shake" type="checkbox"></label>
+<label><span data-en="Reduce motion">减少动态效果</span><input id="reduced" type="checkbox"></label>
+</div></details>
+<p data-en="Mouse or right stick to look · P locks the pointer · A/D to strafe · Hold R2 to charge the Core, release to fire. Options / Esc to pause. Zero disables a channel.">鼠标或右摇杆转向，P 锁定鼠标，A/D 横移。能量核心按住 R2 蓄力，松开发射。Options / Esc 暂停。强度调至零可关闭对应反馈。</p>
+</dialog>
+</body></html>

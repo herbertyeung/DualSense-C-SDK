@@ -157,3 +157,7 @@ html:lang(en) #actions button{padding:0 10px}
   #profiles kbd{display:none}
   #breath{top:19%}#notice{top:28%}
 }
+
+.rangeLink{color:#97f2ff;font-weight:600;text-decoration:none;white-space:nowrap;padding:6px}
+.rangeLink:hover{text-decoration:underline}
+@media(max-width:1050px){nav{flex-wrap:wrap;justify-content:flex-end}.rangeLink{font-size:12px}}

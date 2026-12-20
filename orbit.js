@@ -262,4 +262,4 @@ function arcadeHud(){
   for(const el of profileButtons)el.setAttribute('aria-current',String(+el.dataset.profile===orbit.mode));
 }
 for(const el of profileButtons)el.onclick=()=>selectProfile(+el.dataset.profile);
-$('again').onclick=()=>arcadeAction('reset');
+document.getElementById('again').onclick=()=>arcadeAction('reset');
