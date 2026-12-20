@@ -59,10 +59,17 @@ void playTone(DualSense::Controller& pad) {
 void effects(DualSense::Controller& pad, Demo& demo, const ds5_event& event) {
   if (demo.speaker) demo.speaker = pad.speakerPlaying();
   if (demo.streaming) demo.streaming = pad.haptics().playing();
+  const bool playing = pad.effectPlaying();  // Also surfaces async HID errors.
   if ((event.pressed & DS5_BUTTON_CROSS) && !demo.streaming) {
+    if (playing) pad.stopEffect();
     demo.sample = 0;
     pad.haptics().stream(render, &demo.sample);
     demo.streaming = true;
+  }
+  if (!demo.streaming) {
+    if (event.pressed & DS5_BUTTON_CIRCLE) pad.stopEffect();
+    else if (event.pressed & DS5_BUTTON_R2) pad.playEffect(DS5_EFFECT_PISTOL, 180);
+    else if (event.pressed & DS5_BUTTON_L1) pad.playEffect(DS5_EFFECT_RELOAD, 180);
   }
   if ((event.pressed & DS5_BUTTON_SQUARE) && !demo.speaker) {
     playTone(pad);
@@ -186,7 +193,10 @@ int main(int argc, char** argv) try {
   }
   std::signal(SIGINT, [](int) { interrupted = 1; });
   std::cout << "Waiting for USB. Triangle resets pose. Options or Ctrl+C exits.\n";
-  if (options.effects) std::cout << "Cross streams haptics. Square plays a tone. Hold R1 for lights and triggers.\n";
+  if (options.effects) {
+    std::cout << "R2 pistol, L1 reload, Circle stops rumble. Hold R1 for lights and triggers.\n"
+              << "Cross streams haptics. Square plays a tone.\n";
+  }
   if (options.mic) std::cout << "Hold Create to count microphone frames. No audio is saved.\n";
   return run(options);
 } catch (const DualSense::Error& error) {

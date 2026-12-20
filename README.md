@@ -38,16 +38,42 @@ Open [the local demo](http://127.0.0.1:8000/). The generated `site` directory is
 
 ```html
 <button id="connect">Connect USB</button>
-<button id="stop">Disconnect</button>
+<button id="stop" disabled>Disconnect</button>
+<output id="status"></output>
 <script src="dualsense.js"></script>
 <script>
   const controller = new DualSenseWeb();
-  document.querySelector('#connect').onclick = async () => {
-    if (await controller.connect()) {
+  const connect = document.querySelector('#connect');
+  const stop = document.querySelector('#stop');
+  const message = document.querySelector('#status');
+  function refresh() {
+    connect.disabled = controller.usb;
+    stop.disabled = !controller.usb;
+    message.textContent = controller.usb ? 'USB connected' : 'Disconnected';
+  }
+  connect.onclick = async () => {
+    connect.disabled = true;
+    try {
+      if (!await controller.connect()) {
+        refresh();
+        message.textContent = 'No controller selected';
+        return;
+      }
       await controller.setFeedback({light: [0, 128, 255]});
+      refresh();
+    } catch (error) {
+      await controller.disconnect();
+      refresh();
+      message.textContent = error.message;
     }
   };
-  document.querySelector('#stop').onclick = () => controller.disconnect();
+  stop.onclick = async () => {
+    stop.disabled = true;
+    await controller.disconnect();
+    refresh();
+  };
+  navigator.hid?.addEventListener('disconnect', () => requestAnimationFrame(refresh));
+  window.addEventListener('pageshow', refresh);
   window.addEventListener('pagehide', () => controller.disconnect());
 </script>
 ```
@@ -55,6 +81,10 @@ Open [the local demo](http://127.0.0.1:8000/). The generated `site` directory is
 WebHID exposes raw gyro and accelerometer samples and up to two touch points. Use the Windows launcher for calibrated motion, gestures, waveform haptics and controller audio. Browser audio uses the computer's audio output.
 
 ## SDK
+
+See the [SDK roadmap](docs/SDK-ROADMAP.md), [combined USB feedback](docs/user-guide.md#combined-usb-feedback) and [asynchronous rumble examples](docs/user-guide.md#asynchronous-rumble). These new APIs require a build from this branch.
+
+开发版支持非阻塞震动和自定义关键帧。运行 `usb_events.exe --effects`，按 R2 体验手枪，按 L1 体验换弹，按 ○ 停振。详见[异步震动示例](docs/user-guide.md#异步震动)。
 
 This project provides a reusable C ABI, a small C++ RAII wrapper, diagnostic tools, samples, and a DirectX demo for exercising DualSense input, lightbar, player LEDs, microphone LED, rumble, adaptive triggers, controller audio endpoints, touchpad, and IMU data on Windows.
 

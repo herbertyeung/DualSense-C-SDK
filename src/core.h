@@ -12,7 +12,9 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -54,6 +56,21 @@ struct ds5_touch_tracker {
   ds5_gesture previous = DS5_GESTURE_NONE;
 };
 
+// Lock order: device output mutex, then effect mutex. Submission only takes
+// the latter, which is never held over HID I/O or a thread join.
+struct ds5_rumble_player {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::thread worker;
+  std::chrono::steady_clock::time_point start{};
+  std::array<ds5_rumble_keyframe, DS5_MAX_RUMBLE_KEYFRAMES> frames{};
+  uint32_t count = 0;
+  uint64_t generation = 0;
+  bool pulse_pending = false;
+  ds5_result result = DS5_OK;
+  bool shutdown = false;
+};
+
 struct ds5_device {
   ds5_context* context = nullptr;
   HANDLE handle = INVALID_HANDLE_VALUE;
@@ -63,6 +80,7 @@ struct ds5_device {
   std::atomic<int> jack_flags{-1};
   std::mutex audio_route;
   ds5_playback haptics;
+  ds5_rumble_player effects;
   std::mutex mutex;
   std::mutex input_mutex;
   std::mutex calibration_mutex;
@@ -81,6 +99,11 @@ struct ds5_device {
   DWORD input_read_size = 0;
   bool input_read_pending = false;
 };
+
+ds5_rumble_keyframe ds5_sample_rumble(const ds5_rumble_keyframe* frames, uint32_t count, uint32_t elapsed);
+void ds5_shutdown_effects(ds5_device* device);
+uint64_t ds5_cancel_effect_locked(ds5_device* device, std::optional<uint64_t> expected = {});
+ds5_result ds5_write_rumble_locked(ds5_device* device, uint8_t left, uint8_t right);
 
 struct ds5_usb_session {
   ds5_context* context = nullptr;

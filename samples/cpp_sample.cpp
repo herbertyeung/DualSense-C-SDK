@@ -20,12 +20,14 @@ int main() {
       } else {
         std::cout << "No input report ready immediately\n";
       }
-      controller.setLightbar(0, 64, 255);
-      controller.setPlayerLeds(0x15);
-      controller.setMicLed(DS5_MIC_LED_PULSE);
-      controller.haptics().rumble(32, 32);
-      controller.triggers().setResistance(true, 16, 128);
-      controller.resetFeedback();
+      if (devices.front().transport == DS5_TRANSPORT_USB) {
+        DualSense::Feedback frame;
+        frame.lightbar(0, 64, 255).playerLeds(0x15).micLed(DS5_MIC_LED_PULSE)
+            .rumble(32, 32)
+            .leftTrigger(DualSense::Controller::Triggers::constantResistance(16, 128));
+        controller.setFeedback(frame);
+        controller.resetFeedback();
+      }
     }
   } catch (const DualSense::Error& error) {
     std::cerr << error.what() << "\n";

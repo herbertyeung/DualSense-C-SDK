@@ -20,6 +20,13 @@ assert(Math.abs(state[8]-.8)<1e-5);
 assert.equal(state[9],-4);
 assert.equal(state[15],1);
 assert.equal(state[18],0);
+// Two active contacts at (960, 540) and (1919, 1079).
+input.set([1,0xc0,0xc3,0x21,2,0x7f,0x77,0x43],33);
+assert(wasm.ds5_decode(64));
+assert.equal(state[15],1);
+assert(Math.abs(state[16]-960/1919)<1e-6);
+assert(Math.abs(state[17]-540/1079)<1e-6);
+assert.deepEqual([...state.slice(18,21)],[1,1,1]);
 const output=new Uint8Array(wasm.memory.buffer,wasm.ds5_output(),16);
 output.set([11,22,33,4,80,90,2,45,190,100,0,4,50,240,127,10]);
 assert.equal(wasm.ds5_encode(),48);

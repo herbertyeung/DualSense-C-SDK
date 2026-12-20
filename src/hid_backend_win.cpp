@@ -383,7 +383,7 @@ static ds5_result ds5_write_current_output(ds5_device* device, ds5_output_update
     ds5_set_last_error_message("Output reports are implemented for USB DualSense transport only");
     return DS5_E_UNSUPPORTED_TRANSPORT;
   }
-  const auto report = ds5_internal_build_usb_output_report(&device->output, update, curve);
+  const auto report = ds5_internal_build_usb_output_report(&device->output, update, curve, device->haptics.running);
   return write_report(device->handle, report.bytes, report.size);
 }
 
@@ -410,37 +410,100 @@ ds5_result ds5_set_mic_led(ds5_device* device, ds5_mic_led mode) {
   return ds5_write_current_output(device);
 }
 
+static bool rumble_conflicts(const ds5_device* device, uint8_t left, uint8_t right) {
+  if ((left || right) && device->haptics.running) {
+    ds5_set_last_error_message("Stop waveform haptics before starting classic rumble");
+    return true;
+  }
+  return false;
+}
+
+ds5_result ds5_write_rumble_locked(ds5_device* device, uint8_t left, uint8_t right) {
+  device->output.left_rumble = left;
+  device->output.right_rumble = right;
+  const auto result = ds5_write_current_output(device, ds5_output_update::rumble);
+  if (result != DS5_OK) {
+    // Failed requests must not restart rumble on the next light or trigger write.
+    device->output.left_rumble = device->output.right_rumble = 0;
+  }
+  return result;
+}
+
 ds5_result ds5_set_rumble(ds5_device* device, uint8_t left, uint8_t right) {
   if (!device) return DS5_E_INVALID_ARGUMENT;
   std::lock_guard<std::mutex> lock(device->mutex);
-  if ((left || right) && device->haptics.running) {
-    ds5_set_last_error_message("Stop waveform haptics before starting classic rumble");
-    return DS5_E_AUDIO;
-  }
-  device->output.left_rumble = left;
-  device->output.right_rumble = right;
-  return ds5_write_current_output(device);
+  if (rumble_conflicts(device, left, right)) return DS5_E_AUDIO;
+  ds5_cancel_effect_locked(device);
+  return ds5_write_rumble_locked(device, left, right);
 }
 
 ds5_result ds5_set_haptic_pattern(ds5_device* device, uint8_t left, uint8_t right, uint32_t duration_ms) {
-  ds5_result result = ds5_set_rumble(device, left, right);
-  if (result != DS5_OK || duration_ms == 0u) {
-    return result;
-  }
+  if (!device) return DS5_E_INVALID_ARGUMENT;
+  std::unique_lock<std::mutex> lock(device->mutex);
+  if (rumble_conflicts(device, left, right)) return DS5_E_AUDIO;
+  const auto generation = ds5_cancel_effect_locked(device);
+  const auto result = ds5_write_rumble_locked(device, left, right);
+  if (result != DS5_OK || duration_ms == 0u) return result;
+  lock.unlock();
   std::this_thread::sleep_for(std::chrono::milliseconds(duration_ms));
-  return ds5_set_rumble(device, 0, 0);
+  lock.lock();
+  // The output lock stays held through the zero write. A newer request can
+  // queue after this check, but its worker cannot write until we release it.
+  {
+    std::lock_guard<std::mutex> guard(device->effects.mutex);
+    if (generation != device->effects.generation) return DS5_OK;
+  }
+  return ds5_write_rumble_locked(device, 0, 0);
+}
+
+static bool valid_trigger(const ds5_trigger_effect& effect) {
+  if (effect.mode < DS5_TRIGGER_EFFECT_OFF || effect.mode > DS5_TRIGGER_EFFECT_VIBRATION) {
+    ds5_set_last_error_message("Invalid DualSense trigger device or effect");
+    return false;
+  }
+  if (effect.mode >= DS5_TRIGGER_EFFECT_SECTION_RESISTANCE && effect.force &&
+      effect.start_position >= effect.end_position) {
+    ds5_set_last_error_message("Trigger start position must be less than end position");
+    return false;
+  }
+  return true;
+}
+
+ds5_result ds5_set_feedback(ds5_device* device, const ds5_feedback* feedback) {
+  if (!device || !feedback || !ds5_validate_struct(feedback->size, feedback->version, sizeof(*feedback))) {
+    ds5_set_last_error_message("ds5_set_feedback requires a device and an initialized feedback frame");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (feedback->player_leds > 0x1f || feedback->mic_led < DS5_MIC_LED_OFF || feedback->mic_led > DS5_MIC_LED_PULSE) {
+    ds5_set_last_error_message("Invalid player LED mask or microphone LED mode");
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  if (!valid_trigger(feedback->left_trigger) || !valid_trigger(feedback->right_trigger)) {
+    return DS5_E_INVALID_ARGUMENT;
+  }
+  std::lock_guard<std::mutex> lock(device->mutex);
+  if (rumble_conflicts(device, feedback->left_rumble, feedback->right_rumble)) return DS5_E_AUDIO;
+  // An asynchronous request can arrive while this synchronous write is pending.
+  // Only supersede playback that was already present before the write.
+  uint64_t generation;
+  {
+    std::lock_guard<std::mutex> guard(device->effects.mutex);
+    generation = device->effects.generation;
+  }
+  const auto previous = device->output;
+  device->output = *feedback;
+  const auto result = ds5_write_current_output(device, ds5_output_update::all);
+  if (result != DS5_OK) device->output = previous;
+  else ds5_cancel_effect_locked(device, generation);
+  return result;
 }
 
 ds5_result ds5_set_trigger_effect(ds5_device* device, uint32_t left_trigger, const ds5_trigger_effect* effect) {
-  if (!device || !effect || effect->mode < DS5_TRIGGER_EFFECT_OFF || effect->mode > DS5_TRIGGER_EFFECT_VIBRATION) {
+  if (!device || !effect) {
     ds5_set_last_error_message("Invalid DualSense trigger device or effect");
     return DS5_E_INVALID_ARGUMENT;
   }
-  if (effect->mode >= DS5_TRIGGER_EFFECT_SECTION_RESISTANCE && effect->force &&
-      effect->start_position >= effect->end_position) {
-    ds5_set_last_error_message("Trigger start position must be less than end position");
-    return DS5_E_INVALID_ARGUMENT;
-  }
+  if (!valid_trigger(*effect)) return DS5_E_INVALID_ARGUMENT;
   std::lock_guard<std::mutex> lock(device->mutex);
   auto& current = left_trigger ? device->output.left_trigger : device->output.right_trigger;
   const auto previous = current;
@@ -468,6 +531,7 @@ ds5_result ds5_reset_feedback(ds5_device* device) {
   }
   ds5_stop_haptics(device);
   std::lock_guard<std::mutex> lock(device->mutex);
+  ds5_cancel_effect_locked(device);
   device->output.left_rumble = 0;
   device->output.right_rumble = 0;
   device->output.mic_led = DS5_MIC_LED_OFF;

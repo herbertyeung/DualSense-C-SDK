@@ -122,14 +122,16 @@ ds5_internal_output_report ds5_internal_build_speaker_report() {
 }
 
 ds5_internal_output_report ds5_internal_build_usb_output_report(
-    const ds5_output_state* state, ds5_output_update update, const uint8_t* curve) {
+    const ds5_output_state* state, ds5_output_update update, const uint8_t* curve, bool waveform_active) {
   ds5_internal_output_report report{};
   report.size = kUsbOutputReportSize;
 
   report.bytes[kReportIdOffset] = kUsbOutputReportId;
   if (!state) return report;
-  // Trigger updates also select the vibration mode. Leave both bits clear for audio haptics.
-  if (state->left_rumble || state->right_rumble) {
+  // A stop is a motor update even when both amplitudes are zero. Unrelated
+  // light/trigger updates must not switch an idle device out of audio mode.
+  const bool explicit_rumble = update == ds5_output_update::all || update == ds5_output_update::rumble;
+  if (!waveform_active && (explicit_rumble || state->left_rumble || state->right_rumble)) {
     report.bytes[kValidFlag0Offset] = kValidFlag0CompatibleVibration | kValidFlag0HapticsSelect;
     report.bytes[kRightRumbleOffset] = state->right_rumble;
     report.bytes[kLeftRumbleOffset] = state->left_rumble;

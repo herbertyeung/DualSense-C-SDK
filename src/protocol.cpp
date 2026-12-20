@@ -17,6 +17,13 @@ void ds5_state_init(ds5_state* state) {
   state->dpad = DS5_DPAD_NONE;
 }
 
+void ds5_feedback_init(ds5_feedback* feedback) {
+  if (!feedback) return;
+  *feedback = {};
+  feedback->size = sizeof(*feedback);
+  feedback->version = DS5_STRUCT_VERSION;
+}
+
 int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y) {
   if (!point || !x || !y || !point->active) return 0;
   *x = std::min(point->x / 1919.0f, 1.0f);
