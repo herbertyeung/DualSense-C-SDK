@@ -44,9 +44,15 @@
 <dialog id="menu" open>
 <small>DUALSENSE EXPERIENCE LAB　 /　 2.0</small>
 <h2 id="title">射击训练场</h2>
-<p id="info">正在加载场景…</p>
-<button id="resume" disabled data-en="Enter range">进入训练场</button>
+<div id="usbHint" role="status" hidden>
+<strong id="usbTitle"></strong>
+<p id="usbHelp"></p>
+</div>
+<p id="info" role="status">正在加载场景…</p>
+<div id="entry">
 <button id="connect">连接 USB</button>
+<button id="resume" disabled>进入训练场</button>
+</div>
 <details open><summary data-en="Feedback & comfort">反馈与舒适度</summary>
 <div class="settings">
 <label><span data-en="Strength">总强度</span><input id="level" type="range"></label>

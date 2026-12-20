@@ -59,7 +59,7 @@ function labels(){
   }
   $('usb').hidden=!navigator.hid;
   $('usb').classList.toggle('available',!usb);
-  $('connection').classList.toggle('online',!!pad);
+  $('connection').classList.toggle('online',usb);
   $('audio').setAttribute('aria-pressed',String(settings.volume>0));
   text('pauseLabel',playing?tr('暂停','Pause'):tr('操作指南','Controls'));
   for(const [id,label] of Object.entries({
@@ -73,10 +73,19 @@ function labels(){
     $(id).setAttribute('aria-label',label);
   }
   text('title',started?tr('训练已暂停','Paused'):tr('射击训练场','Shooting range'));
-  text('resume',started?tr('继续训练','Resume'):tr('进入训练场','Enter range'));
-  text('info',status || (usb?tr('USB 已连接。进入训练场后启用反馈。','USB connected. Enter to activate feedback.'):
-    navigator.hid?tr('使用 USB 数据线连接 DualSense 并授权，或直接用键鼠试玩。','Connect a DualSense via USB or play with mouse and keyboard.'):
-    tr('WebHID 不可用，支持键鼠和标准手柄输入。','WebHID unavailable. Use standard gamepad or keyboard input.')));
+  $('usbHint').hidden=usb || connecting;
+  text('usbTitle',pad?.source==='gamepad'
+    ?tr('已检测到手柄 · 仅基础输入','Controller detected · Input only')
+    :tr('尚未连接 PS5 手柄','PS5 controller not connected'));
+  text('usbHelp',navigator.hid
+    ?tr('用数据线接好 DualSense，点击「连接 USB」，在浏览器中选择手柄并授权，才能启用扳机阻力、震动和灯光。','Plug in your DualSense, click Connect USB and select the controller to enable adaptive triggers, rumble and lights.')
+    :tr('此浏览器不支持 WebHID。请使用桌面版 Chrome 或 Edge 开启手柄反馈。','WebHID unavailable. Use desktop Chrome or Edge for controller feedback.'));
+  const demo=pad?.source==='gamepad'?tr('仅用基础输入试玩','Try input only'):tr('键鼠试玩','Try keyboard & mouse');
+  text('resume',usb?(started?tr('继续训练','Resume'):tr('进入训练场','Enter range')):demo);
+  text('info',status || (usb?tr('DualSense USB 已连接','DualSense USB connected'):
+    connecting?tr('请在浏览器中选择 DualSense。','Select DualSense in the browser prompt.'):''));
+  $('connect').hidden=!navigator.hid || usb;
+  $('entry').classList.toggle('demo',!usb && !!navigator.hid);
   $('resume').disabled=!scene || connecting;
 }
 function localize(){
@@ -140,7 +149,7 @@ $('pause').onclick=()=>{
 $('connection').onclick=()=>{
   if(playing)pause();
   $('menu').querySelector('details').open=true;
-  $('connect').focus();
+  ($('connect').hidden?$('resume'):$('connect')).focus();
 };
 $('stop').onclick=()=>pause(tr('已停止反馈。选择继续才会恢复。','Feedback stopped. Select Resume to reactivate.'));
 async function returnToCamp(){

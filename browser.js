@@ -34,8 +34,15 @@ function setupBrowser(){
 
 function browserLabels(){
   const connected=browserPad.usb;
-  if(!pad.on)hintDismissed=false;
-  $('usbHint').hidden=connected || $('usb').hidden || pad.source!=='gamepad' || hintDismissed;
+  if(connected)hintDismissed=false;
+  text('usbTitle',pad.source==='gamepad'
+    ? tr('已检测到手柄 · 仅基础输入','Controller detected · Input only')
+    : tr('尚未连接 PS5 手柄','PS5 controller not connected'));
+  $('usbEnable').hidden=$('usb').hidden;
+  text('usbHelp',$('usb').hidden
+    ? tr('此浏览器不支持 WebHID。请用桌面版 Chrome 或 Edge 开启手柄反馈。','WebHID unavailable. Use desktop Chrome or Edge for controller feedback.')
+    : tr('用数据线接好 DualSense，点击「连接 USB」并授权，开启扳机阻力、震动和灯光。','Plug in your DualSense and select Connect USB to enable adaptive triggers, rumble and lights.'));
+  $('usbHint').hidden=connected || hintDismissed;
   $('usb').classList.toggle('available',!connected);
   text('usb',connected?tr('断开 USB','Disconnect USB'):tr('连接 USB','Connect USB'));
   $('usb').title=connected?tr('断开 WebHID，保留基础输入','Disconnect WebHID and keep basic input'):

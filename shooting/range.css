@@ -41,7 +41,13 @@ body:has(dialog[open]) footer,body:has(dialog[open]) #reticle,body:has(dialog[op
 body:has(dialog[open]) canvas{cursor:auto}
 h2{font-size:32px;margin:8px 0}
 p{color:#bdd2e6;line-height:1.65;font-size:13px;margin:10px 0 16px}
-#resume{background:#0873df;padding:12px 28px;margin-right:8px;font-weight:bold}
+#usbHint{margin:16px 0;padding:14px 16px;background:#102b3e;border-left:3px solid var(--ice);border-radius:6px}
+#usbTitle{font:600 16px/1.4 "Segoe UI",sans-serif;color:var(--ice);margin:0}
+#usbHelp{margin:5px 0 0;color:#daebfc}
+#info:empty{display:none}
+#entry{display:flex;gap:10px;flex-wrap:wrap}
+#entry button{padding:12px 18px;font-weight:bold}
+#entry.demo #connect,#entry:not(.demo) #resume{background:var(--ice);color:#061928}
 details{margin:22px 0 10px;border-top:1px solid var(--line);padding-top:15px}
 summary{cursor:pointer}
 .settings{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin:15px 0}
