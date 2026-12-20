@@ -6,14 +6,14 @@ Windows USB-first C SDK for Sony PlayStation 5 DualSense controllers.
 
 ## Web demos · 在线试玩
 
-| [Play Firefly Camp · 萤火营地](https://herbertyeung.github.io/DualSense-C-SDK/) | [Play Orbit Arcade · 星环射击](https://herbertyeung.github.io/DualSense-C-SDK/#arcade) |
+| [Play Firefly Camp · 萤火营地](https://herbertyeung.github.io/DualSense-C-SDK/) | [Play Range 07 · 射击训练场](https://herbertyeung.github.io/DualSense-C-SDK/shooting/) |
 | :---: | :---: |
-| [![Firefly Camp · 萤火营地](docs/images/firefly-camp.png)](https://herbertyeung.github.io/DualSense-C-SDK/) | [![Orbit Arcade · 星环射击](docs/images/orbit-arcade.png)](https://herbertyeung.github.io/DualSense-C-SDK/#arcade) |
-| Keep the fire burning to launch three lanterns. · 控制火候，放飞三盏天灯。 | Hit moving rings and build a combo. · 击中移动光环，挑战连击。 |
+| [![Firefly Camp · 萤火营地](docs/images/firefly-camp.png)](https://herbertyeung.github.io/DualSense-C-SDK/) | [![Range 07 · 射击训练场](docs/images/range-07.png)](https://herbertyeung.github.io/DualSense-C-SDK/shooting/) |
+| Keep the fire burning to launch three lanterns. · 控制火候，放飞三盏天灯。 | Hold R2 to charge, then release to shatter a target. · 按住 R2 蓄力，松开击碎靶子。 |
 
-Play with a keyboard and mouse on GitHub Pages. Press **M** to switch scenes, **H** for controls, or **EN / 中文** to change language. For adaptive triggers, haptics, motion, lights and controller audio, [run the Windows USB demo](#firefly-camp-and-orbit-arcade).
+Play with a keyboard and mouse on GitHub Pages. Press **M** to switch scenes, **H** for controls, or **EN / 中文** to change language. For adaptive triggers, rumble and lights, plug in a DualSense and select **Connect USB** to authorize it in your browser. For controller audio, [run the Windows USB demo](#firefly-camp-and-orbit-arcade).
 
-网页版支持键鼠试玩。按 **M** 切换场景，按 **H** 查看操作，点击 **EN / 中文** 切换语言。体验自适应扳机、触觉、体感、灯光和手柄音频，请[在 Windows 上运行 USB 演示](#萤火营地与星环射击)。
+网页版支持键鼠试玩。按 **M** 切换场景，按 **H** 查看操作，点击 **EN / 中文** 切换语言。用数据线接好 DualSense，点击 **连接 USB** 并在浏览器中授权，即可启用扳机阻力、震动和灯光。体验手柄音频请[在 Windows 上运行 USB 演示](#萤火营地与星环射击)。
 
 ## SDK
 
