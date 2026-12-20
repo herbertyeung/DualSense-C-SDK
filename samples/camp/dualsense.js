@@ -92,9 +92,16 @@ class DualSenseWeb {
     if(!this.usb)throw Error('USB connection required');
     const connection=this.device;
     const frame=feedbackBytes(settings);
+    const replacingEffect=!!connection.effect;
     connection.effect?.finish(false);
     connection.frame=frame;
-    return this.#write(connection);
+    try {await this.#write(connection);}
+    catch(error){
+      // The timer no longer owns the motors. Try a neutral report on close
+      // if the manual replacement never reached the controller.
+      if(replacingEffect && this.device===connection)await this.disconnect();
+      throw error;
+    }
   }
 
   #write(connection){
@@ -129,10 +136,11 @@ class DualSenseWeb {
       const [time,left,right]=key;
       if(!Number.isInteger(time) || time>0xffffffff || (frames.length?time<=frames.at(-1)[0]:time!==0))
         throw RangeError('Key times must increase from zero in integer milliseconds');
+      if(frames.length===keys.length-1 && (left!==0 || right!==0))
+        throw RangeError('The final key must stop both motors');
       frames.push([time,Math.round(byte(left)*strength/255),Math.round(byte(right)*strength/255)]);
     }
-    const [duration,left,right]=frames.at(-1);
-    if(left || right)throw RangeError('The final key must stop both motors');
+    const [duration]=frames.at(-1);
     const connection=this.device;
     connection.effect?.finish(false);
     const start=performance.now();
@@ -160,26 +168,28 @@ class DualSenseWeb {
         finish(false,error);
         void this.disconnect();
       };
+      current.sample=()=>{
+        const elapsed=Math.floor(performance.now()-start);
+        if(elapsed>=duration){
+          connection.frame.set([0,0],4);
+          return null;
+        }
+        const i=frames.findIndex(key=>key[0]>elapsed);
+        const a=frames[i-1],b=frames[i];
+        const f=(elapsed-a[0])/(b[0]-a[0]);
+        const mix=n=>Math.round(a[n]+(b[n]-a[n])*f);
+        connection.frame.set([mix(1),mix(2)],4);
+        return a[1]===b[1] && a[2]===b[2]?b[0]:Math.min(b[0],elapsed+8);
+      };
       const tick=()=>{
         if(connection.effect!==current)return;
-        const elapsed=Math.floor(performance.now()-start);
-        const done=elapsed>=duration;
-        let next=duration;
-        if(done)connection.frame.set([0,0],4);
-        else{
-          const i=frames.findIndex(key=>key[0]>elapsed);
-          const a=frames[i-1],b=frames[i];
-          const f=(elapsed-a[0])/(b[0]-a[0]);
-          const mix=n=>Math.round(a[n]+(b[n]-a[n])*f);
-          connection.frame.set([mix(1),mix(2)],4);
-          next=a[1]===b[1] && a[2]===b[2]?b[0]:Math.min(b[0],elapsed+8);
-        }
+        const next=current.sample();
         // Keep sampling during slow writes so an expired pulse is replaced by
         // silence in the single pending slot. Observe each flush only once.
         let writing;
         try {writing=this.#write(connection);}
         catch(error){failed(error);return;}
-        if(done){
+        if(next===null){
           Promise.resolve(writing).then(()=>finish(true),failed);
           return;
         }
@@ -209,12 +219,22 @@ class DualSenseWeb {
     try {
       while(connection.pending && this.device===connection){
         const [id,...data]=connection.pending;
+        const sent=connection.frame;
         connection.pending=null;
         connection.written=true;
         await connection.device.sendReport(id,new Uint8Array(data));
+        connection.confirmed=sent;
+        // A HID promise can settle before a delayed timer. Refresh the
+        // queued motors against the clock before draining the pending slot.
+        if(connection.pending && connection.effect){
+          connection.effect.sample();
+          connection.pending=connection.last=encodeUSB(connection.codec,connection.frame);
+        }
       }
     } catch(error) {
-      connection.last=null;
+      connection.pending=connection.last=null;
+      connection.frame=connection.confirmed?.slice() ?? feedbackBytes({});
+      connection.frame.set([0,0],4);
       throw error;
     } finally {connection.writing=null;}
   }
@@ -295,7 +315,11 @@ function feedbackBytes({light=[0,0,0],players=0,rumble=[0,0],left,right}){
 function encodeUSB(codec,frame){
   new Uint8Array(codec.memory.buffer,codec.ds5_output(),16).set(frame);
   const size=codec.ds5_encode();
-  return new Uint8Array(codec.memory.buffer,codec.ds5_report(),size).slice();
+  const report=new Uint8Array(codec.memory.buffer,codec.ds5_report(),size).slice();
+  // The published 0.5 codec omitted both motor-valid bits on zero power.
+  // Web feedback always owns both motors, including the disconnect reset.
+  if(!frame[4] && !frame[5])report[1]|=0x03;
+  return report;
 }
 
 if(typeof module!=='undefined')module.exports=DualSenseWeb;

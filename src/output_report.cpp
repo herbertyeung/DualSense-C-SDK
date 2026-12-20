@@ -128,8 +128,10 @@ ds5_internal_output_report ds5_internal_build_usb_output_report(
 
   report.bytes[kReportIdOffset] = kUsbOutputReportId;
   if (!state) return report;
-  // Trigger updates also select the vibration mode. Leave both bits clear for audio haptics.
-  if (state->left_rumble || state->right_rumble) {
+  // A stop is a motor update even when both amplitudes are zero. Unrelated
+  // light/trigger updates must not switch an idle device out of audio mode.
+  if (update == ds5_output_update::all || update == ds5_output_update::rumble ||
+      (update != ds5_output_update::all_except_rumble && (state->left_rumble || state->right_rumble))) {
     report.bytes[kValidFlag0Offset] = kValidFlag0CompatibleVibration | kValidFlag0HapticsSelect;
     report.bytes[kRightRumbleOffset] = state->right_rumble;
     report.bytes[kLeftRumbleOffset] = state->left_rumble;
@@ -145,7 +147,7 @@ ds5_internal_output_report ds5_internal_build_usb_output_report(
 
   report.bytes[kValidFlag1Offset] = kValidFlag1MicLed | kValidFlag1Lightbar | kValidFlag1PlayerLeds;
   report.bytes[kMicLedOffset] = static_cast<uint8_t>(state->mic_led);
-  if (update == ds5_output_update::all) {
+  if (update == ds5_output_update::all || update == ds5_output_update::all_except_rumble) {
     report.bytes[kValidFlag0Offset] |= kValidFlag0RightTriggerMotor | kValidFlag0LeftTriggerMotor;
     write_trigger(&report.bytes[kRightTriggerOffset], state->right_trigger);
     write_trigger(&report.bytes[kLeftTriggerOffset], state->left_trigger);

@@ -58,6 +58,7 @@ async function test(){
   await sdk.disconnect();
   assert(!device.opened && !sdk.usb);
   assert.equal(device.writes.at(-1)[11],5);
+  assert.equal(device.writes.at(-1)[1]&3,3);
   assert.equal(device.writes.at(-1)[45],0);
   await sdk.connect(url);
   device.fail=true;

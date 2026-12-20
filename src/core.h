@@ -14,6 +14,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -65,6 +66,7 @@ struct ds5_rumble_player {
   std::array<ds5_rumble_keyframe, DS5_MAX_RUMBLE_KEYFRAMES> frames{};
   uint32_t count = 0;
   uint64_t generation = 0;
+  bool pulse_pending = false;
   ds5_result result = DS5_OK;
   bool shutdown = false;
 };
@@ -100,7 +102,7 @@ struct ds5_device {
 
 ds5_rumble_keyframe ds5_sample_rumble(const ds5_rumble_keyframe* frames, uint32_t count, uint32_t elapsed);
 void ds5_shutdown_effects(ds5_device* device);
-uint64_t ds5_cancel_effect_locked(ds5_device* device);
+uint64_t ds5_cancel_effect_locked(ds5_device* device, std::optional<uint64_t> expected = {});
 ds5_result ds5_write_rumble_locked(ds5_device* device, uint8_t left, uint8_t right);
 
 struct ds5_usb_session {

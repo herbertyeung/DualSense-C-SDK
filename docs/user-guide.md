@@ -185,7 +185,9 @@ The call waits for one HID write, without a duration timer. At the end of the ef
 
 ```cpp
 #include <dualsense/dualsense.hpp>
+#include <chrono>
 #include <iostream>
+#include <thread>
 
 int main() {
   try {
@@ -197,7 +199,8 @@ int main() {
         .leftTrigger(Triggers::sectionResistance(32, 190, 72))
         .rightTrigger(Triggers::weapon(64, 170, 128));
     pad.setFeedback(frame);
-    // At the end of the effect, clear the entire frame.
+    // Standalone demo only. In a game, clear the frame in a later update.
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
     pad.setFeedback({});
   } catch (const DualSense::Error& error) {
     std::cerr << error.what() << "\n";
@@ -250,7 +253,7 @@ Preset names are `pistol`, `rifle`, `core`, `switch`, `reload`, `empty`, `explos
 
 - Supply 2–64 copied keys in the form `[milliseconds, left, right]`. Times start at zero and strictly increase. Motor strengths are bytes and the final pair must be zero. Varying segments interpolate linearly, targeting 8 ms intervals. Scheduling and HID latency can skip samples.
 - A new effect replaces the current one. Manual rumble, a full feedback frame or reset also supersedes it. Configure lights and triggers first. Native individual light and trigger setters can be used during playback. Stop classic rumble before starting a waveform stream and vice versa.
-- Native starts return on acceptance. Each participating device lazily starts one worker that sleeps when idle. Stop can wait for a pending write. Close joins the worker and attempts to silence an active effect before releasing the device. Stop using the handle before closing it.
+- Native starts return on acceptance. Each participating device lazily starts one worker that sleeps when idle. A duration-only pulse starts when the worker can dispatch it. Presets and custom sequences follow elapsed time since submission. Stop can wait for a pending write. Close joins the worker and attempts to silence an active effect before releasing the device. Stop using the handle before closing it.
 - Web playback returns a promise. It resolves to `true` on completion or `false` on cancellation, replacement or disconnect. Handle rejections, for example `void sdk.playEffect('reload').catch(console.error)`. Blur and page hiding request a stop. Unplugging or destroying a tab can prevent delivery of the last report.
 
 ### Feature Matrix
@@ -546,7 +549,9 @@ RGB、左右震动、扳机位置和力度使用 0–255。玩家灯只使用低
 
 ```cpp
 #include <dualsense/dualsense.hpp>
+#include <chrono>
 #include <iostream>
+#include <thread>
 
 int main() {
   try {
@@ -558,7 +563,8 @@ int main() {
         .leftTrigger(Triggers::sectionResistance(32, 190, 72))
         .rightTrigger(Triggers::weapon(64, 170, 128));
     pad.setFeedback(frame);
-    // 在效果结束时清空整帧，包括灯条和玩家灯。
+    // 仅用于独立演示。游戏中应在后续更新时清空反馈，避免阻塞主线程。
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
     pad.setFeedback({});
   } catch (const DualSense::Error& error) {
     std::cerr << error.what() << "\n";
@@ -577,7 +583,7 @@ int main() {
 - 手枪预设用 `pad.playEffect(DS5_EFFECT_PISTOL, 180)`，普通脉冲用 `pad.rumbleAsync(80, 120, 100)`，第三个参数是毫秒。
 - 自定义效果用 `pad.playEffect({{0, 80, 120}, {40, 30, 50}, {100, 0, 0}})`。每一帧依次填写毫秒、左右强度。可传 2 到 64 帧，时间从零严格递增，强度范围为 0–255，最后一帧两侧均为零。SDK 复制数据并线性插值，调度延迟时跳过过期采样。
 - 新效果替换旧效果。先设置组合反馈，再播放震动。单独改灯光和扳机可保留当前效果。手动设置震动、提交新整帧或复位会取代旧效果。波形触觉和兼容震动互斥。
-- 启动成功表示请求已接受。循环内调用 `pad.effectPlaying()` 获取状态和异步错误。调用 `pad.stopEffect()` 停止普通震动并保留灯光和扳机，可能需要等待当前写入结束。关闭设备会等待播放线程退出。
+- 启动成功表示请求已接受。原生定时脉冲从工作线程可写入时开始计时，预设和自定义序列从提交时开始计时。循环内调用 `pad.effectPlaying()` 获取状态和异步错误。调用 `pad.stopEffect()` 停止普通震动并保留灯光和扳机，可能需要等待当前写入结束。关闭设备会等待播放线程退出。
 - Web 端可用 `void sdk.playEffect('reload', 160).catch(console.error)`。自然结束返回 `true`，被替换、取消或断连返回 `false`。失焦或隐藏时请求停止。完整预设名和 C 接口见[对照表](#asynchronous-rumble)。
 
 真机体验可运行 `.\build-vs2026\Release\usb_events.exe --effects`。R2 播放手枪，L1 播放换弹，○ 停止普通震动。按住 R1 可同时体验灯光和扳机。× 切到一秒波形触觉，期间忽略上述普通震动按键。按 Options 退出。

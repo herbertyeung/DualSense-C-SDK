@@ -82,7 +82,8 @@ Expected result:
 - Feedback is reset at the end.
 - On USB, submit the combined frame from [the user guide](user-guide.md#combined-usb-feedback). Verify both triggers, both rumble channels and the blue light operate together. Stop rumble separately, then check that reset releases the triggers while retaining the lightbar. Send an empty initialized frame to turn off the lights.
 - Repeat with rapid updates, unplug, reconnect and exit. Record the controller model, firmware, host and observed cleanup. Never count simulator results as physical verification.
-- Run `usb_events.exe --effects`. Hold R1, press L1, then R2 during reload. Confirm the old sequence never resumes, lights and trigger resistance persist and Circle stops rumble. Confirm Cross switches to waveform haptics without overlap. Repeat after reconnecting. Check browser blur and tab hiding separately.
+- Run `.\build-vs2026\Release\usb_events.exe --effects`. Hold R1, press L1, then R2 during reload. Confirm the old sequence never resumes, lights and trigger resistance persist and Circle stops rumble. Confirm Cross switches to waveform haptics without overlap. Repeat after reconnecting.
+- Serve the [browser SDK example](../README.md#browser-sdk--浏览器-sdk) with the candidate JS and WASM on localhost. Connect USB, then run `controller.rumbleAsync(70, 90, 3000).then(console.log)` from a button on that page. Switch focus to another window during the pulse. Confirm the motors stop, the result is `false` and returning does not restart playback. Repeat by switching tabs, then disconnect.
 
 Check speaker playback:
 

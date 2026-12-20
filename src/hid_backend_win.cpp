@@ -383,6 +383,10 @@ static ds5_result ds5_write_current_output(ds5_device* device, ds5_output_update
     ds5_set_last_error_message("Output reports are implemented for USB DualSense transport only");
     return DS5_E_UNSUPPORTED_TRANSPORT;
   }
+  if (device->haptics.running) {
+    if (update == ds5_output_update::all) update = ds5_output_update::all_except_rumble;
+    if (update == ds5_output_update::rumble) update = ds5_output_update::non_trigger;
+  }
   const auto report = ds5_internal_build_usb_output_report(&device->output, update, curve);
   return write_report(device->handle, report.bytes, report.size);
 }
@@ -421,7 +425,12 @@ static bool rumble_conflicts(const ds5_device* device, uint8_t left, uint8_t rig
 ds5_result ds5_write_rumble_locked(ds5_device* device, uint8_t left, uint8_t right) {
   device->output.left_rumble = left;
   device->output.right_rumble = right;
-  return ds5_write_current_output(device);
+  const auto result = ds5_write_current_output(device, ds5_output_update::rumble);
+  if (result != DS5_OK) {
+    // Failed requests must not restart rumble on the next light or trigger write.
+    device->output.left_rumble = device->output.right_rumble = 0;
+  }
+  return result;
 }
 
 ds5_result ds5_set_rumble(ds5_device* device, uint8_t left, uint8_t right) {
@@ -442,7 +451,8 @@ ds5_result ds5_set_haptic_pattern(ds5_device* device, uint8_t left, uint8_t righ
   lock.unlock();
   std::this_thread::sleep_for(std::chrono::milliseconds(duration_ms));
   lock.lock();
-  // An old blocking pulse must not silence a newer effect.
+  // The output lock stays held through the zero write. A newer request can
+  // queue after this check, but its worker cannot write until we release it.
   {
     std::lock_guard<std::mutex> guard(device->effects.mutex);
     if (generation != device->effects.generation) return DS5_OK;
@@ -477,11 +487,18 @@ ds5_result ds5_set_feedback(ds5_device* device, const ds5_feedback* feedback) {
   }
   std::lock_guard<std::mutex> lock(device->mutex);
   if (rumble_conflicts(device, feedback->left_rumble, feedback->right_rumble)) return DS5_E_AUDIO;
+  // An asynchronous request can arrive while this synchronous write is pending.
+  // Only supersede playback that was already present before the write.
+  uint64_t generation;
+  {
+    std::lock_guard<std::mutex> guard(device->effects.mutex);
+    generation = device->effects.generation;
+  }
   const auto previous = device->output;
   device->output = *feedback;
   const auto result = ds5_write_current_output(device, ds5_output_update::all);
   if (result != DS5_OK) device->output = previous;
-  else ds5_cancel_effect_locked(device);
+  else ds5_cancel_effect_locked(device, generation);
   return result;
 }
 

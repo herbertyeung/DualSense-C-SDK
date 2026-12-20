@@ -33,7 +33,14 @@ void run(ds5_device* device) {
     lock.lock();
     if (player.shutdown || !player.count) continue;
     const auto generation = player.generation;
-    const auto elapsed = std::chrono::duration_cast<Ms>(Clock::now() - player.start).count();
+    const auto now = Clock::now();
+    // A duration-only pulse starts at dispatch, even if bringing up the
+    // worker took longer than the pulse. Timelines stay on the event clock.
+    if (player.pulse_pending) {
+      player.start = now;
+      player.pulse_pending = false;
+    }
+    const auto elapsed = std::chrono::duration_cast<Ms>(now - player.start).count();
     const bool done = elapsed >= player.frames[player.count - 1].time_ms;
     const auto sample = done ? Key{} : ds5_sample_rumble(player.frames.data(), player.count,
                                                          static_cast<uint32_t>(elapsed));
@@ -61,7 +68,7 @@ void run(ds5_device* device) {
   }
 }
 
-ds5_result start(ds5_device* device, const Key* keys, uint32_t count, uint8_t strength) {
+ds5_result start(ds5_device* device, const Key* keys, uint32_t count, uint8_t strength, bool pulse = false) {
   if (!device || !keys || count < 2 || count > DS5_MAX_RUMBLE_KEYFRAMES || keys[0].time_ms ||
       keys[count - 1].left || keys[count - 1].right) {
     ds5_set_last_error_message("Rumble requires a device and 2..64 keys starting at 0 ms and ending at zero power");
@@ -96,6 +103,7 @@ ds5_result start(ds5_device* device, const Key* keys, uint32_t count, uint8_t st
     player.frames[i] = {keys[i].time_ms, scale(keys[i].left), scale(keys[i].right)};
   }
   player.count = count;
+  player.pulse_pending = pulse;
   player.start = Clock::now();
   player.result = DS5_OK;
   ++player.generation;
@@ -126,7 +134,7 @@ ds5_result ds5_rumble_async(ds5_device* device, uint8_t left, uint8_t right, uin
     return DS5_E_INVALID_ARGUMENT;
   }
   const Key keys[] = {{0,left,right},{duration_ms - 1,left,right},{duration_ms,0,0}};
-  return duration_ms == 1 ? start(device, keys + 1, 2, 255) : start(device, keys, 3, 255);
+  return duration_ms == 1 ? start(device, keys + 1, 2, 255, true) : start(device, keys, 3, 255, true);
 }
 
 ds5_result ds5_play_effect(ds5_device* device, ds5_effect effect, uint8_t strength) {
@@ -166,9 +174,10 @@ ds5_result ds5_effect_status(ds5_device* device, uint32_t* playing) {
   return player.result;
 }
 
-uint64_t ds5_cancel_effect_locked(ds5_device* device) {
+uint64_t ds5_cancel_effect_locked(ds5_device* device, std::optional<uint64_t> expected) {
   auto& player = device->effects;
   std::lock_guard<std::mutex> lock(player.mutex);
+  if (expected && *expected != player.generation) return player.generation;
   player.count = 0;
   player.result = DS5_OK;
   player.changed.notify_one();

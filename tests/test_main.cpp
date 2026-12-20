@@ -176,6 +176,7 @@ static void test_reset_feedback_output_encoding_is_clear() {
   ds5_trigger_effect_off(&output.right_trigger);
 
   ds5_internal_output_report report = ds5_internal_build_usb_output_report(&output);
+  assert(report.bytes[1] == 0x0f);
   assert(report.bytes[3] == 0);
   assert(report.bytes[4] == 0);
   assert(report.bytes[9] == DS5_MIC_LED_OFF);
@@ -648,6 +649,7 @@ static void test_rumble_playback() {
     uint8_t report[48]{};
     assert(ReadFile(reader, report, sizeof(report), &bytes, nullptr) && bytes == sizeof(report));
     assert(report[4] == left && report[3] == right && report[47] == blue);
+    if (!left && !right) assert((report[1] & 3) == 3);
   };
   uint32_t playing = 0;
   {
@@ -667,8 +669,11 @@ static void test_rumble_playback() {
       assert(player.frames[0].right == (preset.right + 1) / 2);
       assert(player.frames[player.count - 1].time_ms == preset.time_ms);
     }
+    const auto before_write = device->effects.generation;
     ds5_rumble_keyframe keys[] = {{0,65,92},{4999,65,92},{5000,0,0}};
     assert(ds5_play_rumble_sequence(device.get(), keys, 3) == DS5_OK);
+    // Completion of an older feedback write cannot cancel the new sequence.
+    ds5_cancel_effect_locked(device.get(), before_write);
     keys[0].left = 1;
     keys[1].left = 1;
     assert(ds5_effect_status(device.get(), &playing) == DS5_OK && playing);
@@ -681,6 +686,14 @@ static void test_rumble_playback() {
   assert(ds5_effect_status(device.get(), &playing) == DS5_OK && playing);
   assert(ds5_rumble_async(device.get(), 77, 88, 180) == DS5_OK);
   expect_report(77, 88, 56);
+  expect_report(0, 0, 56);
+  {
+    std::lock_guard<std::mutex> output(device->mutex);
+    assert(ds5_rumble_async(device.get(), 15, 16, 1) == DS5_OK);
+    std::lock_guard<std::mutex> guard(device->effects.mutex);
+    device->effects.start -= std::chrono::seconds(1);
+  }
+  expect_report(15, 16, 56);
   expect_report(0, 0, 56);
   assert(ds5_rumble_async(device.get(), 12, 24, 5000) == DS5_OK);
   expect_report(12, 24, 56);
@@ -727,6 +740,8 @@ static void test_rumble_errors() {
   pad->info.transport = DS5_TRANSPORT_BLUETOOTH;
   assert(ds5_play_effect(pad, DS5_EFFECT_RELOAD, 120) == DS5_E_UNSUPPORTED_TRANSPORT);
   pad->info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_set_rumble(pad, 65, 92) == DS5_E_IO);
+  assert(!pad->output.left_rumble && !pad->output.right_rumble);
   ds5_rumble_keyframe invalid[] = {{0,1,2},{0,0,0}};
   assert(ds5_play_rumble_sequence(pad, invalid, 2) == DS5_E_INVALID_ARGUMENT);
   invalid[1] = {10,0,1};
@@ -780,7 +795,7 @@ static void test_usb_feedback_frame() {
   assert(report[44] == 4 && report[45] == 11 && report[46] == 22 && report[47] == 33);
   assert(ds5_set_rumble(&device, 0, 0) == DS5_OK);
   receive();
-  assert(report[1] == 0 && report[44] == 4 && report[46] == 22);
+  assert(report[1] == 3 && report[44] == 4 && report[46] == 22);
   assert(ds5_reset_feedback(&device) == DS5_OK);
   receive();
   assert(report[9] == 0 && report[11] == 5 && report[22] == 5 && report[45] == 11);
@@ -789,8 +804,16 @@ static void test_usb_feedback_frame() {
   assert(empty.size == sizeof(empty) && empty.version == DS5_STRUCT_VERSION);
   assert(ds5_set_feedback(&device, &empty) == DS5_OK);
   receive();
-  assert(report[1] == 12 && report[11] == 5 && report[22] == 5);
+  assert(report[1] == 15 && report[11] == 5 && report[22] == 5);
   assert(report[44] == 0 && report[45] == 0 && report[46] == 0 && report[47] == 0);
+  device.haptics.running = true;
+  assert(ds5_set_feedback(&device, &empty) == DS5_OK);
+  receive();
+  assert(report[1] == 12);
+  assert(ds5_stop_effect(&device) == DS5_OK);
+  receive();
+  assert(report[1] == 0);
+  device.haptics.running = false;
 }
 
 static void test_feedback_frame_errors_preserve_state() {
@@ -871,7 +894,7 @@ static void test_usb_independent_trigger_writes() {
   receive(0x0b);
   assert(packet[3] == 63 && packet[4] == 0 && packet[22] == 5);
   assert(ds5_set_rumble(&device, 0, 0) == DS5_OK);
-  receive(0, 0x15);
+  receive(3, 0x15);
   right.off();
   receive(4);
   assert(packet[3] == 0 && packet[4] == 0 && packet[11] == 5);

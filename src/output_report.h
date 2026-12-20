@@ -18,7 +18,7 @@ typedef struct ds5_internal_output_report {
   uint32_t size;
 } ds5_internal_output_report;
 
-enum class ds5_output_update { all, non_trigger, left_trigger, right_trigger };
+enum class ds5_output_update { all, non_trigger, left_trigger, right_trigger, rumble, all_except_rumble };
 
 ds5_internal_output_report ds5_internal_build_speaker_report();
 ds5_internal_output_report ds5_internal_build_headphones_report();

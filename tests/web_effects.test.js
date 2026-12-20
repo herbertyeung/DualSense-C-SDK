@@ -24,15 +24,16 @@ async function setup(t){
   t.mock.method(performance,'now',()=>now);
   t.mock.method(globalThis,'setTimeout',(fn,delay)=>{timers.set(fn,now+delay);return fn;});
   t.mock.method(globalThis,'clearTimeout',fn=>timers.delete(fn));
+  const elapse=ms=>{now+=ms;};
   const advance=async ms=>{
-    now+=ms;
+    elapse(ms);
     for(const [fn,deadline] of [...timers]){
       if(deadline<=now){timers.delete(fn);fn();}
     }
     await new Promise(resolve=>setImmediate(resolve));
   };
   const motors=()=>[writes.at(-1)[4],writes.at(-1)[3]];
-  return {sdk,hid,device,writes,advance,motors,timers};
+  return {sdk,hid,device,writes,advance,elapse,motors,timers};
 }
 
 test('presets, strength, custom key copies and neutral completion',async t=>{
@@ -63,6 +64,7 @@ test('presets, strength, custom key copies and neutral completion',async t=>{
   assert(await custom);
   assert.equal(timers.size,0);
   for(const r of writes){
+    assert.equal(r[1]&3,3,'full reports explicitly update the motors, including zero');
     assert.equal(r[11],0x25);
     assert.deepEqual(r.slice(44),[4,7,8,9]);
   }
@@ -76,6 +78,8 @@ test('invalid input does not cancel playback; manual output, stop and unplug do'
     await assert.rejects(sdk.playEffect(bad),RangeError);
   }
   await assert.rejects(sdk.rumbleAsync(1,2,0),RangeError);
+  await assert.rejects(sdk.playEffect([[0,1,1],[10,1,0]],0),RangeError);
+  await assert.rejects(sdk.playEffect([[0,1,1],[10,0,1]],1),RangeError);
   assert(sdk.effectPlaying);
   await sdk.setFeedback({rumble:[10,20]});
   assert.equal(await first,false);
@@ -117,11 +121,62 @@ test('a busy writer cannot replay an expired pulse',async t=>{
   await sdk.disconnect();
 });
 
+test('HID completion before a delayed timer resamples the pending effect',async t=>{
+  const {sdk,device,writes,advance,elapse}=await setup(t);
+  let release;
+  const send=device.sendReport;
+  device.sendReport=(id,data)=>{
+    device.sendReport=send;
+    writes.push([id,...data]);
+    return new Promise(resolve=>{release=resolve;});
+  };
+  const initial=sdk.setFeedback({light:[4,5,6]});
+  const pulse=sdk.playEffect('pistol');
+  elapse(150);
+  release();
+  await initial;
+  await advance(0);
+  assert(await pulse);
+  assert(writes.every(r=>!r[3] && !r[4]));
+  assert.deepEqual(writes.at(-1).slice(45),[4,5,6]);
+  await sdk.disconnect();
+});
+
+test('a rejected manual frame cannot leak into a subsequent pulse',async t=>{
+  const {sdk,device,advance,writes}=await setup(t);
+  const send=device.sendReport;
+  device.sendReport=async()=>{throw Error('failed frame');};
+  await assert.rejects(sdk.setFeedback({light:[255,0,0],right:{mode:'resistance',force:1}}),/failed frame/);
+  device.sendReport=send;
+  const pulse=sdk.rumbleAsync(10,20,50);
+  await advance(50);
+  assert(await pulse);
+  assert(writes.every(r=>r[11]===5 && r[45]===0));
+  await sdk.disconnect();
+});
+
 test('failed writes end the effect and close the connection',async t=>{
   const {sdk,device,advance,timers}=await setup(t);
   device.sendReport=async()=>{throw Error('USB lost');};
   await assert.rejects(sdk.playEffect('empty'),/USB lost/);
   await advance(100);
   assert(!sdk.usb && !sdk.effectPlaying && !device.opened);
+  assert.equal(timers.size,0);
+});
+
+test('failed manual replacement of a live pulse attempts a neutral reset',async t=>{
+  const {sdk,device,motors,timers}=await setup(t);
+  const pulse=sdk.rumbleAsync(80,120,500);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(motors(),[80,120]);
+  const send=device.sendReport;
+  device.sendReport=async()=>{
+    device.sendReport=send;
+    throw Error('replacement failed');
+  };
+  await assert.rejects(sdk.setFeedback({light:[1,2,3]}),/replacement failed/);
+  assert.equal(await pulse,false);
+  assert(!sdk.usb && !device.opened);
+  assert.deepEqual(motors(),[0,0]);
   assert.equal(timers.size,0);
 });
