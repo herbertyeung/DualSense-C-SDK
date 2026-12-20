@@ -1,0 +1,25 @@
+'use strict';
+const assert=require('node:assert/strict');
+const DualSenseWeb=require('../samples/camp/dualsense.js');
+const device={index:1,id:'test',connected:true,mapping:'standard',axes:[-.5,.3,.2,.7],
+  buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+const sdk=new DualSenseWeb({getGamepads:()=>[null,device]});
+assert.equal(sdk.read().dpad,8);
+device.buttons[6].value=.25;
+device.buttons[7].value=.83;
+for(const i of [0,2,7,8,9,15])device.buttons[i].pressed=true;
+const state=sdk.read();
+assert.equal(state.buttons,1|2|128|256|512);
+assert.equal(state.dpad,2);
+assert.equal(state.rightX,.2);
+assert.equal(state.leftTrigger,.25);
+assert.equal(state.rightTrigger,.83);
+device.connected=false;
+assert.equal(sdk.read(),null);
+device.connected=true;
+assert.notEqual(sdk.read().session,state.session);
+device.mapping='';
+assert.equal(sdk.read(),null);
+assert.equal(new DualSenseWeb({}).read(),null);
+assert.equal(new DualSenseWeb({getGamepads(){throw Error('permission');}}).read(),null);
+console.log('PASS browser mapping, triggers, reconnect, unavailable API and permission denial');

@@ -11,9 +11,48 @@ Windows USB-first C SDK for Sony PlayStation 5 DualSense controllers.
 | [![Firefly Camp · 萤火营地](docs/images/firefly-camp.png)](https://herbertyeung.github.io/DualSense-C-SDK/) | [![Range 07 · 射击训练场](docs/images/range-07.png)](https://herbertyeung.github.io/DualSense-C-SDK/shooting/) |
 | Keep the fire burning to launch three lanterns. · 控制火候，放飞三盏天灯。 | Hold R2 to charge, then release to shatter a target. · 按住 R2 蓄力，松开击碎靶子。 |
 
-Play with a keyboard and mouse on GitHub Pages. Press **M** to switch scenes, **H** for controls, or **EN / 中文** to change language. For adaptive triggers, rumble and lights, plug in a DualSense and select **Connect USB** to authorize it in your browser. For controller audio, [run the Windows USB demo](#firefly-camp-and-orbit-arcade).
+Play with a keyboard and mouse or press a button on one standard gamepad. Press **M** to switch scenes, **H** for controls, or **EN / 中文** to change language.
 
-网页版支持键鼠试玩。按 **M** 切换场景，按 **H** 查看操作，点击 **EN / 中文** 切换语言。用数据线接好 DualSense，点击 **连接 USB** 并在浏览器中授权，即可启用扳机阻力、震动和灯光。体验手柄音频请[在 Windows 上运行 USB 演示](#萤火营地与星环射击)。
+网页版支持键鼠和单个标准手柄。按手柄任意键即可启用基础输入。按 **M** 切换场景，按 **H** 查看操作，点击 **EN / 中文** 切换语言。
+
+**Enable feedback** — Connect a DualSense by USB, click **Connect USB** and select the controller. Basic input alone leaves rumble and adaptive triggers off. **Disconnect USB** and a battery level indicate WebHID is active. Use a desktop browser with WebHID over HTTPS or localhost.
+
+**开启反馈** — 用 USB 数据线接入 DualSense，点击 **连接 USB** 并在弹窗中选择手柄。基础模式下可以操作游戏，授权后才能使用震动、自适应扳机、触摸和灯光。看到 **断开 USB** 和电量就表示已连接。请使用支持 WebHID 的桌面浏览器，通过 HTTPS 或 localhost 打开。
+
+### Browser SDK · 浏览器 SDK
+
+Download the [v0.5.0 preview](https://github.com/herbertyeung/DualSense-C-SDK/releases/tag/v0.5.0) and serve the Web SDK's `site` folder over HTTPS or localhost, or build from source below.
+
+下载 [v0.5.0 预发布版](https://github.com/herbertyeung/DualSense-C-SDK/releases/tag/v0.5.0) 中的 Web SDK，通过 HTTPS 或 localhost 提供 `site` 目录即可试玩。集成到自己的网页只需复制 `dualsense.js` 和 `dualsense.wasm`。校准体感、手势、波形触觉和手柄音频请使用 [Windows 演示](#萤火营地与星环射击)。
+
+With Emscripten 4.0.20 activated, CMake, Ninja, Node.js 22 and Python available, run these commands from the repository root.
+
+```powershell
+emcmake cmake -S . -B build-web/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web/wasm
+ctest --test-dir build-web/wasm --output-on-failure
+python -m http.server 8000 --bind 127.0.0.1 --directory build-web/wasm/site
+```
+
+Open [the local demo](http://127.0.0.1:8000/). The generated `site` directory is self-contained. To integrate the controller API, copy `dualsense.js` and `dualsense.wasm` beside your page. Call `connect()` from a user gesture. Poll `read()` once per frame. It returns a snapshot or `null`. Each `setFeedback()` call replaces all output settings.
+
+```html
+<button id="connect">Connect USB</button>
+<button id="stop">Disconnect</button>
+<script src="dualsense.js"></script>
+<script>
+  const controller = new DualSenseWeb();
+  document.querySelector('#connect').onclick = async () => {
+    if (await controller.connect()) {
+      await controller.setFeedback({light: [0, 128, 255]});
+    }
+  };
+  document.querySelector('#stop').onclick = () => controller.disconnect();
+  window.addEventListener('pagehide', () => controller.disconnect());
+</script>
+```
+
+WebHID exposes raw gyro and accelerometer samples and up to two touch points. Use the Windows launcher for calibrated motion, gestures, waveform haptics and controller audio. Browser audio uses the computer's audio output.
 
 ## SDK
 

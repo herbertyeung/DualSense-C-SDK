@@ -197,7 +197,7 @@ function switchDemo() {
   if(arcade)drawOrbit??=makeOrbitScene($('scene'));
   orbit.cancel(held);
   document.body.classList.toggle('arcade',arcade);
-  $('campHud').hidden=arcade;$('arcadeHud').hidden=!arcade;$('listen').hidden=arcade;
+  $('campHud').hidden=arcade;$('arcadeHud').hidden=!arcade;$('listen').hidden=arcade || !native;
   document.body.classList.remove('immersive');
   localize();instruments();hud(readInput(0));
 }
@@ -213,7 +213,7 @@ function arcadeAction(action){
   }
   if(action==='fire')tap=true;
   if(['1','2','3'].includes(action))selectProfile(Number(action));
-  if(action==='calibrate' && pad.on){pending|=128;notify(tr('姿态已归零','Tilt centered'));}
+  if(action==='calibrate' && native && pad.on){pending|=128;notify(tr('姿态已归零','Tilt centered'));}
 }
 function arcadePad(){
   if(pad.pull && !orbit.wait && !orbit.held)tap=true;
@@ -241,7 +241,7 @@ function updateArcade(dt){
   const pull=tap?1:pressure();tap=false;
   if(orbit.step(dt,pull,innerWidth/innerHeight)){
     pending|=64;
-    if(sound && !pad.on && audio){
+    if(sound && !(native && pad.on) && audio){
       const osc=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime;
       osc.frequency.setValueAtTime(990-120*orbit.mode,now);
       osc.frequency.exponentialRampToValueAtTime(110,now+.09);

@@ -71,6 +71,8 @@ bool respond(SOCKET client, const std::string& request, Site& site) {
   if (first == "GET /camp.js HTTP/1.1") return reply(client, "text/javascript", resource(105));
   if (first == "GET /orbit.js HTTP/1.1") return reply(client, "text/javascript", resource(106));
   if (first == "GET /interface.js HTTP/1.1") return reply(client, "text/javascript", resource(107));
+  if (first == "GET /dualsense.js HTTP/1.1") return reply(client, "text/javascript", resource(108));
+  if (first == "GET /browser.js HTTP/1.1") return reply(client, "text/javascript", resource(109));
   Command command;
   if (first != "POST /frame HTTP/1.1" || field(request,"origin") != "http://" + site.host ||
       field(request,"x-camp") != site.nonce || !command.read(field(request, "x-play"))) {

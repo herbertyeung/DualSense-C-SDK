@@ -21,9 +21,11 @@
 </svg>
 <header>
 <div class="brand"><svg><use href="#flame"/></svg><div><h1>萤火营地</h1><small>FIREFLY CAMP</small></div></div>
+<a id="github" href="https://github.com/herbertyeung/DualSense-C-SDK" target="_blank" rel="noopener noreferrer">GitHub<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
 <nav>
 <button id="switch" type="button"></button>
 <button id="language" type="button">EN</button>
+<button id="usb" type="button" hidden></button>
 <button id="connection" title="查看控制方式"><i></i><span id="device">键盘试玩</span></button>
 <button id="audio" aria-label="切换声音" title="切换声音" aria-pressed="false"><svg><use href="#sound"/></svg></button>
 <button id="listen" aria-label="启用手柄麦克风" title="启用手柄麦克风" aria-pressed="false"><svg><use href="#mic"/></svg></button>
@@ -31,6 +33,13 @@
 <button id="fullscreen" aria-label="切换全屏" title="切换全屏"><svg><use href="#full"/></svg></button>
 </nav>
 </header>
+<aside id="usbHint" hidden aria-labelledby="usbTitle">
+<svg aria-hidden="true"><use href="#help"/></svg>
+<div><strong id="usbTitle" data-en="Basic input only">手柄已连接 · 仅基础输入</strong>
+<span data-en="Rumble and adaptive triggers are off">震动和自适应扳机尚未开启</span></div>
+<button id="usbEnable" type="button" data-en="Enable USB feedback">连接 USB 开启反馈</button>
+<button id="usbLater" type="button" data-en="Not now">暂不</button>
+</aside>
 <div id="notice" role="status"></div>
 <button id="breath" hidden title="点击关闭手柄麦克风"><span data-en="Gentle air feeds the fire · Strong air puts it out">轻吹助燃 · 强吹熄火</span> <meter min="0" max="1" value="0"></meter> ×</button>
 <footer id="arcadeHud" hidden>
@@ -70,5 +79,7 @@
 <p><span data-en="A gentle breath feeds the fire. A sustained strong breath can put it out. Leaving the page or disconnecting the controller stops capture.">轻吹助燃，持续强吹可以吹灭营火。切换到后台或断开手柄时停止采集。</span></p>
 <div class="row"><button id="cancel"><span data-en="Cancel">取消</span></button><button class="gold" id="allow"><span data-en="Enable controller mic">开启手柄麦克风</span></button></div>
 </dialog>
+<script src="dualsense.js"></script>
+<script src="browser.js"></script>
 <script src="game.js"></script><script src="scene.js"></script><script src="orbit.js"></script><script src="interface.js"></script><script src="camp.js"></script>
 </body></html>
