@@ -10,7 +10,7 @@ class FakeUSB extends EventTarget {
     this.opened=true;
     setTimeout(()=>this.input(0),5);
   }
-  async close(){this.opened=false;}
+  async close(){this.opened=false;this.dispatchEvent(new Event('closed'));}
   async sendReport(id,data){
     assert.equal(id,2);assert.equal(data.length,47);
     if(this.fail)throw Error('write failed');
@@ -33,7 +33,10 @@ async function test(){
   assert.equal(await sdk.connect(url),false);
   assert.equal(sdk.usb,false);
   hid.requestDevice=async({filters})=>{
-    assert.equal(filters[0].vendorId,0x054c);
+    assert.deepEqual(filters,[
+      {vendorId:0x054c,productId:0x0ce6,usagePage:1,usage:5},
+      {vendorId:0x054c,productId:0x0df2,usagePage:1,usage:5}
+    ]);
     return [device];
   };
   await assert.rejects(sdk.connect('data:,broken'));
@@ -59,9 +62,13 @@ async function test(){
   await sdk.connect(url);
   device.fail=true;
   await assert.rejects(sdk.setFeedback({players:4}),/write failed/);
+  const closed=new Promise(resolve=>device.addEventListener('closed',resolve,{once:true}));
   hid.dispatchEvent(Object.assign(new Event('disconnect'),{device}));
+  await closed;
+  assert(!device.opened);
   assert.equal(sdk.read(),null);
   assert(!sdk.usb);
   console.log('PASS WebHID selection, WASM transport, short presses, validation, writes, reset and unplug');
 }
-test().catch(e=>{console.error(e);process.exitCode=1;});
+const timeout=setTimeout(()=>{throw Error('Timed out waiting for WebHID test completion');},8000);
+test().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clearTimeout(timeout));

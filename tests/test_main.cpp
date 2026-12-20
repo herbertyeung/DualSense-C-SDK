@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -613,6 +614,213 @@ static void test_output_report_builder_encodes_all_public_trigger_modes() {
   ds5_trigger_effect_vibration(&output.right_trigger, 0, 255, 255, 0);
   report = ds5_internal_build_usb_output_report(&output);
   assert(report.bytes[11] == 0x05);
+}
+
+static void test_rumble_sampling() {
+  const ds5_rumble_keyframe keys[] = {{0,200,0},{100,100,80},{150,100,80},{210,0,0}};
+  const auto sample = [&](uint32_t t, int left, int right, uint32_t next) {
+    const auto value = ds5_sample_rumble(keys, 4, t);
+    assert(value.left == left && value.right == right && value.time_ms == next);
+  };
+  sample(0, 200, 0, 8);
+  sample(50, 150, 40, 58);
+  sample(99, 101, 79, 100);
+  sample(100, 100, 80, 150);
+  sample(180, 50, 40, 188);
+  sample(210, 0, 0, 0);
+  sample(UINT32_MAX, 0, 0, 0);
+}
+
+static void test_rumble_playback() {
+  HANDLE reader = nullptr;
+  std::unique_ptr<ds5_device, decltype(&ds5_close)> device(new ds5_device(), ds5_close);
+  device->info.transport = DS5_TRANSPORT_USB;
+  assert(CreatePipe(&reader, &device->handle, nullptr, 0));
+  std::unique_ptr<void, decltype(&CloseHandle)> receiver(reader, CloseHandle);
+  const auto expect_report = [&](int left, int right, int blue) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    DWORD bytes = 0;
+    while (!bytes) {
+      assert(PeekNamedPipe(reader, nullptr, 0, nullptr, &bytes, nullptr));
+      assert(std::chrono::steady_clock::now() < deadline);
+      if (!bytes) std::this_thread::yield();
+    }
+    uint8_t report[48]{};
+    assert(ReadFile(reader, report, sizeof(report), &bytes, nullptr) && bytes == sizeof(report));
+    assert(report[4] == left && report[3] == right && report[47] == blue);
+  };
+  uint32_t playing = 0;
+  {
+    // Hold the writer to prove submission doesn't wait for HID, and replace
+    // a whole burst before it can issue even one stale report.
+    std::lock_guard<std::mutex> output(device->mutex);
+    const ds5_rumble_keyframe presets[] = {
+      {100,145,220}, {70,120,185}, {190,220,240}, {285,30,48}, {660,35,60},
+      {35,15,75}, {600,230,190}, {245,120,50}, {550,35,12}, {255,8,42}
+    };
+    for (int i = 0; i < 100; ++i) {
+      const int index = i % 10;
+      const auto& preset = presets[index];
+      assert(ds5_play_effect(device.get(), static_cast<ds5_effect>(index), 128) == DS5_OK);
+      const auto& player = device->effects;
+      assert(player.frames[0].left == (preset.left + 1) / 2);
+      assert(player.frames[0].right == (preset.right + 1) / 2);
+      assert(player.frames[player.count - 1].time_ms == preset.time_ms);
+    }
+    ds5_rumble_keyframe keys[] = {{0,65,92},{4999,65,92},{5000,0,0}};
+    assert(ds5_play_rumble_sequence(device.get(), keys, 3) == DS5_OK);
+    keys[0].left = 1;
+    keys[1].left = 1;
+    assert(ds5_effect_status(device.get(), &playing) == DS5_OK && playing);
+  }
+  expect_report(65, 92, 0);
+  assert(ds5_set_lightbar(device.get(), 12, 34, 56) == DS5_OK);
+  expect_report(65, 92, 56);
+  DualSense::Controller::Trigger(device.get(), false).resistance(0.5f);
+  expect_report(65, 92, 0);  // Trigger-only reports do not update the LEDs.
+  assert(ds5_effect_status(device.get(), &playing) == DS5_OK && playing);
+  assert(ds5_rumble_async(device.get(), 77, 88, 180) == DS5_OK);
+  expect_report(77, 88, 56);
+  expect_report(0, 0, 56);
+  assert(ds5_rumble_async(device.get(), 12, 24, 5000) == DS5_OK);
+  expect_report(12, 24, 56);
+  assert(ds5_stop_effect(device.get()) == DS5_OK);
+  expect_report(0, 0, 56);
+  assert(ds5_effect_status(device.get(), &playing) == DS5_OK && !playing);
+  // The blocking API's delayed stop cannot override a newer request.
+  auto legacy = std::async(std::launch::async, [&] {
+    return ds5_set_haptic_pattern(device.get(), 3, 4, 150);
+  });
+  expect_report(3, 4, 56);
+  assert(ds5_rumble_async(device.get(), 13, 27, 5000) == DS5_OK);
+  expect_report(13, 27, 56);
+  assert(legacy.get() == DS5_OK);
+  assert(ds5_effect_status(device.get(), &playing) == DS5_OK && playing);
+  assert(ds5_set_rumble(device.get(), 5, 6) == DS5_OK);
+  expect_report(5, 6, 56);
+  assert(ds5_effect_status(device.get(), &playing) == DS5_OK && !playing);
+  assert(ds5_rumble_async(device.get(), 11, 22, 5000) == DS5_OK);
+  expect_report(11, 22, 56);
+  assert(ds5_reset_feedback(device.get()) == DS5_OK);
+  expect_report(0, 0, 56);
+  assert(ds5_effect_status(device.get(), &playing) == DS5_OK && !playing);
+  assert(ds5_rumble_async(device.get(), 34, 43, 5000) == DS5_OK);
+  expect_report(34, 43, 56);
+  ds5_feedback frame{};
+  ds5_feedback_init(&frame);
+  frame.lightbar_b = 91;
+  assert(ds5_set_feedback(device.get(), &frame) == DS5_OK);
+  expect_report(0, 0, 91);
+  assert(ds5_effect_status(device.get(), &playing) == DS5_OK && !playing);
+  assert(ds5_rumble_async(device.get(), 9, 8, 5000) == DS5_OK);
+  expect_report(9, 8, 91);
+  device.reset();
+  expect_report(0, 0, 91);
+}
+
+static void test_rumble_errors() {
+  std::unique_ptr<ds5_device, decltype(&ds5_close)> device(new ds5_device(), ds5_close);
+  auto* pad = device.get();
+  uint32_t playing = 0;
+  assert(ds5_rumble_async(nullptr, 1, 1, 10) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_rumble_async(pad, 1, 1, 0) == DS5_E_INVALID_ARGUMENT);
+  pad->info.transport = DS5_TRANSPORT_BLUETOOTH;
+  assert(ds5_play_effect(pad, DS5_EFFECT_RELOAD, 120) == DS5_E_UNSUPPORTED_TRANSPORT);
+  pad->info.transport = DS5_TRANSPORT_USB;
+  ds5_rumble_keyframe invalid[] = {{0,1,2},{0,0,0}};
+  assert(ds5_play_rumble_sequence(pad, invalid, 2) == DS5_E_INVALID_ARGUMENT);
+  invalid[1] = {10,0,1};
+  assert(ds5_play_rumble_sequence(pad, invalid, 2) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_play_rumble_sequence(pad, invalid, 65) == DS5_E_INVALID_ARGUMENT);
+  pad->haptics.running = true;
+  assert(ds5_play_effect(pad, DS5_EFFECT_CORE, 80) == DS5_E_AUDIO);
+  pad->haptics.running = false;
+  assert(!pad->effects.worker.joinable());
+  // Silence between two pulses still belongs to the classic rumble player.
+  const ds5_rumble_keyframe gap[] = {{0,0,0},{5000,0,0},{5001,74,80},{5100,0,0}};
+  assert(ds5_play_rumble_sequence(pad, gap, 4) == DS5_OK);
+  const int16_t pcm[] = {0,0};
+  assert(ds5_play_haptics_pcm_async(pad, pcm, 1) == DS5_E_AUDIO);
+  assert(ds5_rumble_async(pad, 65, 92, 5000) == DS5_OK);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  ds5_result result;
+  do {
+    result = ds5_effect_status(pad, &playing);
+    assert(std::chrono::steady_clock::now() < deadline);
+    std::this_thread::yield();
+  } while (playing);
+  assert(result == DS5_E_IO);
+  assert(!pad->output.left_rumble && !pad->output.right_rumble);
+}
+
+static void test_usb_feedback_frame() {
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  HANDLE reader = nullptr;
+  assert(CreatePipe(&reader, &device.handle, nullptr, 0));
+  std::unique_ptr<void, decltype(&CloseHandle)> receiver(reader, CloseHandle);
+  std::unique_ptr<void, decltype(&CloseHandle)> sender(device.handle, CloseHandle);
+  uint8_t report[48]{};
+  const auto receive = [&]() {
+    DWORD bytes = 0;
+    assert(PeekNamedPipe(reader, nullptr, 0, nullptr, &bytes, nullptr));
+    assert(bytes == sizeof(report));
+    assert(ReadFile(reader, report, sizeof(report), &bytes, nullptr) && bytes == sizeof(report));
+    assert(report[0] == 2 && report[2] == 0x15);
+  };
+  DualSense::Feedback frame;
+  frame.lightbar(11, 22, 33).playerLeds(4).micLed(DS5_MIC_LED_PULSE).rumble(80, 90)
+      .leftTrigger(DualSense::Controller::Triggers::sectionResistance(45, 190, 100))
+      .rightTrigger(DualSense::Controller::Triggers::vibration(50, 240, 127, 10));
+  assert(ds5_set_feedback(&device, &frame.native()) == DS5_OK);
+  receive();
+  assert(report[1] == 15 && report[3] == 90 && report[4] == 80 && report[9] == 2);
+  assert(report[11] == 0x26 && report[20] == 10 && report[22] == 2);
+  assert(report[23] == 45 && report[24] == 190 && report[25] == 100);
+  assert(report[44] == 4 && report[45] == 11 && report[46] == 22 && report[47] == 33);
+  assert(ds5_set_rumble(&device, 0, 0) == DS5_OK);
+  receive();
+  assert(report[1] == 0 && report[44] == 4 && report[46] == 22);
+  assert(ds5_reset_feedback(&device) == DS5_OK);
+  receive();
+  assert(report[9] == 0 && report[11] == 5 && report[22] == 5 && report[45] == 11);
+  ds5_feedback empty{};
+  ds5_feedback_init(&empty);
+  assert(empty.size == sizeof(empty) && empty.version == DS5_STRUCT_VERSION);
+  assert(ds5_set_feedback(&device, &empty) == DS5_OK);
+  receive();
+  assert(report[1] == 12 && report[11] == 5 && report[22] == 5);
+  assert(report[44] == 0 && report[45] == 0 && report[46] == 0 && report[47] == 0);
+}
+
+static void test_feedback_frame_errors_preserve_state() {
+  ds5_device device{};
+  device.info.transport = DS5_TRANSPORT_USB;
+  device.output.lightbar_b = 77;
+  device.output.left_rumble = 53;
+  ds5_feedback frame{};
+  assert(ds5_set_feedback(&device, nullptr) == DS5_E_INVALID_ARGUMENT);
+  assert(ds5_set_feedback(&device, &frame) == DS5_E_INVALID_ARGUMENT);
+  ds5_feedback_init(&frame);
+  assert(ds5_set_feedback(nullptr, &frame) == DS5_E_INVALID_ARGUMENT);
+  frame.version++;
+  assert(ds5_set_feedback(&device, &frame) == DS5_E_INVALID_ARGUMENT);
+  ds5_feedback_init(&frame);
+  frame.player_leds = 32;
+  assert(ds5_set_feedback(&device, &frame) == DS5_E_INVALID_ARGUMENT);
+  frame.player_leds = 0;
+  ds5_trigger_effect_weapon(&frame.right_trigger, 65, 36, 80);
+  assert(ds5_set_feedback(&device, &frame) == DS5_E_INVALID_ARGUMENT);
+  ds5_feedback_init(&frame);
+  frame.right_rumble = 12;
+  device.haptics.running = true;
+  assert(ds5_set_feedback(&device, &frame) == DS5_E_AUDIO);
+  device.haptics.running = false;
+  device.info.transport = DS5_TRANSPORT_BLUETOOTH;
+  assert(ds5_set_feedback(&device, &frame) == DS5_E_UNSUPPORTED_TRANSPORT);
+  device.info.transport = DS5_TRANSPORT_USB;
+  assert(ds5_set_feedback(&device, &frame) == DS5_E_IO);
+  assert(device.output.lightbar_b == 77 && device.output.left_rumble == 53 && device.output.right_rumble == 0);
 }
 
 static void test_usb_independent_trigger_writes() {
@@ -1511,6 +1719,11 @@ int main() {
     run_test("abi_structs_are_versioned", test_abi_structs_are_versioned);
     run_test("public_helpers_report_version_and_results", test_public_helpers_report_version_and_results);
     run_test("public_trigger_builders", test_public_trigger_builders);
+    run_test("rumble_sampling", test_rumble_sampling);
+    run_test("rumble_playback", test_rumble_playback);
+    run_test("rumble_errors", test_rumble_errors);
+    run_test("usb_feedback_frame", test_usb_feedback_frame);
+    run_test("feedback_frame_errors_preserve_state", test_feedback_frame_errors_preserve_state);
     run_test("public_struct_version_is_enforced", test_public_struct_version_is_enforced);
     run_test("poll_timeout_validates_arguments", test_poll_timeout_validates_arguments);
     run_test("reset_feedback_clears_cached_output_before_transport_check", test_reset_feedback_clears_cached_output_before_transport_check);

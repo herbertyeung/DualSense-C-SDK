@@ -227,6 +227,43 @@ typedef struct ds5_trigger_effect {
   uint8_t frequency;
 } ds5_trigger_effect;
 
+/* Complete USB feedback frame. Initialize with ds5_feedback_init before use. */
+typedef struct ds5_feedback {
+  uint32_t size;
+  uint32_t version;
+  uint8_t lightbar_r;
+  uint8_t lightbar_g;
+  uint8_t lightbar_b;
+  uint8_t player_leds; /* Low five bits only. */
+  ds5_mic_led mic_led;
+  uint8_t left_rumble;
+  uint8_t right_rumble;
+  ds5_trigger_effect left_trigger;
+  ds5_trigger_effect right_trigger;
+} ds5_feedback;
+
+/* A compact sample in a timed classic-rumble envelope. */
+typedef struct ds5_rumble_keyframe {
+  uint32_t time_ms;
+  uint8_t left;
+  uint8_t right;
+} ds5_rumble_keyframe;
+
+typedef enum ds5_effect {
+  DS5_EFFECT_PISTOL = 0,
+  DS5_EFFECT_RIFLE,
+  DS5_EFFECT_CORE,
+  DS5_EFFECT_SWITCH,
+  DS5_EFFECT_RELOAD,
+  DS5_EFFECT_EMPTY,
+  DS5_EFFECT_EXPLOSION,
+  DS5_EFFECT_HEARTBEAT,
+  DS5_EFFECT_ENGINE,
+  DS5_EFFECT_RAIN
+} ds5_effect;
+
+#define DS5_MAX_RUMBLE_KEYFRAMES 64u
+
 /* Windows MMDevice/WASAPI endpoint that appears to belong to the controller. */
 typedef struct ds5_audio_endpoint {
   uint32_t size;
@@ -260,6 +297,8 @@ DS5_API const char* ds5_result_to_string(ds5_result result);
 DS5_API void ds5_capabilities_init(ds5_capabilities* capabilities);
 DS5_API void ds5_device_info_init(ds5_device_info* info);
 DS5_API void ds5_state_init(ds5_state* state);
+/* All lights, classic rumble and both trigger effects start off. */
+DS5_API void ds5_feedback_init(ds5_feedback* feedback);
 DS5_API void ds5_audio_endpoint_init(ds5_audio_endpoint* endpoint);
 /* Initializes an audio format. Passing zeros selects the SDK defaults: 48000 Hz, stereo, 16-bit PCM. */
 DS5_API void ds5_audio_format_init(ds5_audio_format* format, uint32_t sample_rate, uint16_t channels, uint16_t bits_per_sample);
@@ -369,6 +408,10 @@ DS5_API void ds5_usb_session_destroy(ds5_usb_session* session);
 DS5_API int ds5_touch_coordinates(const ds5_touch_point* point, float* x, float* y);
 
 /* Output APIs are implemented for USB transport in v1 and return DS5_E_UNSUPPORTED_TRANSPORT for Bluetooth. */
+/* One synchronous report replaces all fields, including any custom trigger curves.
+   Nonzero rumble conflicts with active waveform haptics. Does not stop audio playback.
+   On failure the previous cached output is retained. */
+DS5_API ds5_result ds5_set_feedback(ds5_device* device, const ds5_feedback* feedback);
 /* Sets the RGB lightbar color. */
 DS5_API ds5_result ds5_set_lightbar(ds5_device* device, uint8_t r, uint8_t g, uint8_t b);
 /* Sets the five player LEDs with a low-five-bit mask. */
@@ -379,12 +422,25 @@ DS5_API ds5_result ds5_set_mic_led(ds5_device* device, ds5_mic_led mode);
 DS5_API ds5_result ds5_set_rumble(ds5_device* device, uint8_t left, uint8_t right);
 /* Blocking helper: sets rumble, sleeps for duration_ms, then clears rumble. */
 DS5_API ds5_result ds5_set_haptic_pattern(ds5_device* device, uint8_t left, uint8_t right, uint32_t duration_ms);
+/* USB classic rumble. Starts return after acceptance, not after HID I/O.
+   A newer effect, manual rumble or full feedback frame replaces the current effect.
+   Do not mix with waveform haptics. Duration must be positive. */
+DS5_API ds5_result ds5_rumble_async(ds5_device* device, uint8_t left, uint8_t right, uint32_t duration_ms);
+/* Strength 0..255 scales both motors. All presets are finite. */
+DS5_API ds5_result ds5_play_effect(ds5_device* device, ds5_effect effect, uint8_t strength);
+/* Copies 2..64 keyframes, first time 0, strictly increasing, last motors both 0.
+   Linear interpolation in milliseconds. */
+DS5_API ds5_result ds5_play_rumble_sequence(ds5_device* device, const ds5_rumble_keyframe* frames, uint32_t count);
+/* Reports asynchronous write errors. Stop waits for in-flight output and clears
+   classic rumble only, keeping LEDs and trigger effects. */
+DS5_API ds5_result ds5_effect_status(ds5_device* device, uint32_t* playing);
+DS5_API ds5_result ds5_stop_effect(ds5_device* device);
 /* L2 if left_trigger != 0, otherwise R2. Travel and force use 0..255.
    Bounded effects require start < end. Zero force or zero vibration frequency releases resistance. */
 DS5_API ds5_result ds5_set_trigger_effect(ds5_device* device, uint32_t left_trigger, const ds5_trigger_effect* effect);
 /* Ten consecutive travel zones from released to fully pressed. Each force is 0 (off) to 255. */
 DS5_API ds5_result ds5_set_trigger_curve(ds5_device* device, uint32_t left_trigger, const uint8_t* forces, uint32_t count);
-/* Clears rumble, adaptive triggers, and mic LED with one output report. */
+/* Stops waveform haptics and clears rumble, triggers and mic LED. Preserves lightbar and player LEDs. */
 DS5_API ds5_result ds5_reset_feedback(ds5_device* device);
 /* Advanced USB-only escape hatch for callers that need to experiment with HID output reports directly. */
 DS5_API ds5_result ds5_send_raw_output_report(ds5_device* device, const void* bytes, uint32_t size);

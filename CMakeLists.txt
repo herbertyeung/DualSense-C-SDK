@@ -30,6 +30,7 @@ endif()
 add_library(dualsense_objects OBJECT
   src/dualsense_c_api.cpp
   src/core.cpp
+  src/rumble.cpp
   src/hid_backend_win.cpp
   src/audio_wasapi_win.cpp
   ${DS5_PROTOCOL_SOURCES}

@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+- Added asynchronous USB rumble pulses, ten presets and custom keyframes for C, C++ and Web. New effects replace earlier ones. Classic effects and waveform haptics are mutually exclusive. The existing timed pattern helper still blocks.
+- Added R2, L1 and Circle controls to `usb_events --effects` for trying and stopping presets.
+- Added `ds5_feedback_init` and `ds5_set_feedback` plus C++ `Feedback` and `Controller::setFeedback` to submit lights, classic rumble and both triggers in one USB report. Existing setters and reset semantics are unchanged.
+- Fixed diagonal D-pad input in the standard Gamepad fallback, the Arcade restart button and the disconnected Windows launcher prompt.
+
 ## 0.5.0
 
 - Added a browser SDK that shares the C++ USB report codec with Windows through WebAssembly. Copy `dualsense.js` and `dualsense.wasm` into a web project to use it.
 - Added standard Gamepad input to both online demos. Choose **Connect USB** in a WebHID browser for touch points, raw motion samples, battery status, lightbar, rumble and adaptive triggers.
 - Updated the Windows SDK headers, runtime and CMake package to 0.5.0. The Windows C ABI is unchanged.
+- CMake packages use `SameMinorVersion`. Consumers pinned to 0.4 should request `find_package(DualSense 0.5 CONFIG REQUIRED)` for the 0.5 package.
 
 ## 0.4.0
 

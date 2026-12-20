@@ -19,4 +19,6 @@ if(DS5_BUILD_TESTS)
            "$<TARGET_FILE:dualsense_web>")
   add_test(NAME web_hid COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_hid.test.js"
            "$<TARGET_FILE:dualsense_web>")
+  add_test(NAME web_effects COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_effects.test.js"
+           "$<TARGET_FILE:dualsense_web>")
 endif()

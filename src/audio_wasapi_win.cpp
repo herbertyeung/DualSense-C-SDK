@@ -633,7 +633,8 @@ static ds5_result start_playback(ds5_device* device, ds5_audio_target target, co
   clip.cancel = false;
   {
     std::lock_guard<std::mutex> output_lock(device->mutex);
-    if (haptics && (device->output.left_rumble || device->output.right_rumble)) {
+    std::lock_guard<std::mutex> effect_lock(device->effects.mutex);
+    if (haptics && (device->effects.count || device->output.left_rumble || device->output.right_rumble)) {
       ds5_set_last_error_message("Stop classic rumble before starting waveform haptics");
       return DS5_E_AUDIO;
     }

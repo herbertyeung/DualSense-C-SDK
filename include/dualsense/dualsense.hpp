@@ -158,6 +158,44 @@ class AudioCapture {
   ds5_audio_capture* capture_{nullptr};
 };
 
+// A complete output value. Building it performs no device I/O.
+class Feedback {
+ public:
+  Feedback() { ds5_feedback_init(&frame_); }
+
+  Feedback& lightbar(uint8_t r, uint8_t g, uint8_t b) {
+    frame_.lightbar_r = r;
+    frame_.lightbar_g = g;
+    frame_.lightbar_b = b;
+    return *this;
+  }
+  Feedback& rumble(uint8_t left, uint8_t right) {
+    frame_.left_rumble = left;
+    frame_.right_rumble = right;
+    return *this;
+  }
+  Feedback& playerLeds(uint8_t mask) {
+    frame_.player_leds = mask;
+    return *this;
+  }
+  Feedback& micLed(ds5_mic_led mode) {
+    frame_.mic_led = mode;
+    return *this;
+  }
+  Feedback& leftTrigger(ds5_trigger_effect effect) {
+    frame_.left_trigger = effect;
+    return *this;
+  }
+  Feedback& rightTrigger(ds5_trigger_effect effect) {
+    frame_.right_trigger = effect;
+    return *this;
+  }
+  const ds5_feedback& native() const { return frame_; }
+
+ private:
+  ds5_feedback frame_;
+};
+
 class Controller {
  public:
   Controller() = default;
@@ -316,6 +354,7 @@ class Controller {
       return active != 0;
     }
     void stop() const { ds5_stop_haptics(device_); }
+    // Blocks for duration_ms. A zero duration leaves the rumble active.
     void pattern(uint8_t left, uint8_t right, uint32_t duration_ms) const { throwIfFailed(ds5_set_haptic_pattern(device_, left, right, duration_ms)); }
    private:
     ds5_device* device_;
@@ -424,7 +463,26 @@ class Controller {
     return AudioCapture(device_, callback, userData);
   }
   Haptics haptics() const { return Haptics(device_); }
+  void rumbleAsync(uint8_t left, uint8_t right, uint32_t durationMs) const {
+    throwIfFailed(ds5_rumble_async(device_, left, right, durationMs));
+  }
+  void playEffect(ds5_effect effect, uint8_t strength = 255) const {
+    throwIfFailed(ds5_play_effect(device_, effect, strength));
+  }
+  void playEffect(const std::vector<ds5_rumble_keyframe>& frames) const {
+    if (frames.size() > DS5_MAX_RUMBLE_KEYFRAMES) throw Error("Too many rumble keyframes");
+    throwIfFailed(ds5_play_rumble_sequence(device_, frames.data(), static_cast<uint32_t>(frames.size())));
+  }
+  bool effectPlaying() const {
+    uint32_t playing = 0;
+    throwIfFailed(ds5_effect_status(device_, &playing));
+    return playing != 0;
+  }
+  void stopEffect() const { throwIfFailed(ds5_stop_effect(device_)); }
   Triggers triggers() const { return Triggers(device_); }
+  void setFeedback(const Feedback& feedback) const {
+    throwIfFailed(ds5_set_feedback(device_, &feedback.native()));
+  }
   void setPlayerLeds(uint8_t mask) const {
     throwIfFailed(ds5_set_player_leds(device_, mask));
   }

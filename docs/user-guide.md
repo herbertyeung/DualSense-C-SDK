@@ -160,6 +160,27 @@ int main(void) {
 
 The repository version of this example is `samples/c_api_sample.c`.
 
+### Combined USB feedback
+
+Build this branch and use its matching headers and library. The published v0.5.0 binary predates this API. For a USB device already opened by the caller, the following C function sends one complete report.
+
+```c
+ds5_result start_feedback(ds5_device* device) {
+  ds5_feedback frame;
+  ds5_feedback_init(&frame);
+  frame.lightbar_b = 255;
+  frame.left_rumble = 32;
+  frame.right_rumble = 64;
+  ds5_trigger_effect_section_resistance(&frame.left_trigger, 32, 190, 72);
+  ds5_trigger_effect_weapon(&frame.right_trigger, 64, 170, 128);
+  return ds5_set_feedback(device, &frame);
+}
+```
+
+Check the result before continuing. RGB, motors and trigger parameters use bytes (0–255). Player LEDs use a five-bit mask. A frame replaces every field, including custom trigger curves. Use a single setter to change just one channel. A failed frame leaves the cached state unchanged. Bluetooth output is unsupported. Stop waveform haptics before requesting nonzero classic rumble.
+
+The call waits for one HID write, without a duration timer. At the end of the effect call `ds5_reset_feedback(device)` to stop haptics, rumble, triggers and the mic LED while retaining lightbar and player LEDs. To turn those lights off too, submit a fresh initialized frame. The legacy `ds5_set_haptic_pattern` blocks for positive durations and leaves rumble active for a zero duration.
+
 ### Minimal C++ Example
 
 ```cpp
@@ -169,15 +190,15 @@ The repository version of this example is `samples/c_api_sample.c`.
 int main() {
   try {
     DualSense::Context context;
-    auto devices = context.enumerate();
-    std::cout << "DualSense controllers found: " << devices.size() << "\n";
-    if (!devices.empty()) {
-      DualSense::Controller controller(context.native(), devices.front());
-      controller.setLightbar(0, 64, 255);
-      controller.haptics().rumble(32, 32);
-      controller.triggers().setResistance(true, 16, 128);
-      controller.resetFeedback();
-    }
+    auto pad = DualSense::Controller::openFirstUsb(context);
+    using Triggers = DualSense::Controller::Triggers;
+    DualSense::Feedback frame;
+    frame.lightbar(0, 64, 255).rumble(32, 64)
+        .leftTrigger(Triggers::sectionResistance(32, 190, 72))
+        .rightTrigger(Triggers::weapon(64, 170, 128));
+    pad.setFeedback(frame);
+    // At the end of the effect, clear the entire frame.
+    pad.setFeedback({});
   } catch (const DualSense::Error& error) {
     std::cerr << error.what() << "\n";
     return 1;
@@ -187,6 +208,50 @@ int main() {
 ```
 
 The repository version of this example is `samples/cpp_sample.cpp`.
+
+### Asynchronous rumble
+
+Use a controller opened over USB and keep it alive while playing. The development build adds classic two-motor effects. These calls are independent examples, one per gameplay event.
+
+```cpp
+void onShot(DualSense::Controller& pad) {
+  pad.playEffect(DS5_EFFECT_PISTOL, 180);
+}
+
+void onImpact(DualSense::Controller& pad) {
+  pad.rumbleAsync(80, 120, 100);
+}
+
+void onReload(DualSense::Controller& pad) {
+  pad.playEffect({{0, 55, 90}, {40, 0, 0}, {190, 0, 0}, {200, 90, 120}, {260, 0, 0}});
+}
+```
+
+Check `pad.effectPlaying()` from your loop to surface asynchronous errors. Call `pad.stopEffect()` to stop classic rumble while preserving LEDs and triggers. A short pulse may finish before the next frame. The matching C calls return `ds5_result`.
+
+```c
+ds5_result on_reload(ds5_device* device) {
+  const ds5_rumble_keyframe keys[] = {
+    {0, 55, 90}, {40, 0, 0}, {190, 0, 0}, {200, 90, 120}, {260, 0, 0}
+  };
+  return ds5_play_rumble_sequence(device, keys, 5);
+}
+```
+
+| Operation | C | Web after USB authorization |
+| --- | --- | --- |
+| Pulse | `ds5_rumble_async(device, 80, 120, 100)` | `sdk.rumbleAsync(80, 120, 100)` |
+| Preset | `ds5_play_effect(device, DS5_EFFECT_PISTOL, 180)` | `sdk.playEffect('pistol', 180)` |
+| Custom | `ds5_play_rumble_sequence(device, keys, count)` | `sdk.playEffect([[0,80,120],[100,0,0]])` |
+| Status | `ds5_effect_status(device, &playing)` | `sdk.effectPlaying` |
+| Stop | `ds5_stop_effect(device)` | `await sdk.stopEffect()` |
+
+Preset names are `pistol`, `rifle`, `core`, `switch`, `reload`, `empty`, `explosion`, `heartbeat`, `engine` and `rain`. C uses the corresponding uppercase `DS5_EFFECT_*` constants. The first six use the Range envelopes before intensity, charge or hit adjustments. Each plays once. Start at moderate strength, for example 128 out of 255.
+
+- Supply 2–64 copied keys in the form `[milliseconds, left, right]`. Times start at zero and strictly increase. Motor strengths are bytes and the final pair must be zero. Varying segments interpolate linearly, targeting 8 ms intervals. Scheduling and HID latency can skip samples.
+- A new effect replaces the current one. Manual rumble, a full feedback frame or reset also supersedes it. Configure lights and triggers first. Native individual light and trigger setters can be used during playback. Stop classic rumble before starting a waveform stream and vice versa.
+- Native starts return on acceptance. Each participating device lazily starts one worker that sleeps when idle. Stop can wait for a pending write. Close joins the worker and attempts to silence an active effect before releasing the device. Stop using the handle before closing it.
+- Web playback returns a promise. It resolves to `true` on completion or `false` on cancellation, replacement or disconnect. Handle rejections, for example `void sdk.playEffect('reload').catch(console.error)`. Blur and page hiding request a stop. Unplugging or destroying a tab can prevent delivery of the last report.
 
 ### Feature Matrix
 
@@ -469,6 +534,14 @@ int main(void) {
 
 仓库内对应示例是 `samples/c_api_sample.c`。
 
+### 组合 USB 反馈
+
+请使用当前源码构建的头文件和配套库。已发布的 v0.5.0 二进制文件没有新增符号。上面的 [C 示例](#combined-usb-feedback) 接收已打开的 USB 设备。先调用 `ds5_feedback_init` 初始化，再填入灯光、震动和左右扳机参数，最后调用 `ds5_set_feedback` 并检查返回值。
+
+RGB、左右震动、扳机位置和力度使用 0–255。玩家灯只使用低五位。一次提交会替换所有通道，包括自定义扳机曲线。只改一个通道时继续使用原有单项接口。提交失败不会覆盖原缓存。蓝牙不支持输出。启动普通震动前需要先停止波形触觉。
+
+组合接口同步等待一次 HID 写入，不负责定时停止。效果结束时，`ds5_reset_feedback` 停止波形触觉、震动、扳机和麦克风灯，保留灯条与玩家灯。需要连灯光一起关闭时再发送新初始化的空帧。旧接口 `ds5_set_haptic_pattern` 在时长大于零时阻塞调用线程，时长为零时保持震动。
+
 ### 最小 C++ 示例
 
 ```cpp
@@ -478,15 +551,15 @@ int main(void) {
 int main() {
   try {
     DualSense::Context context;
-    auto devices = context.enumerate();
-    std::cout << "DualSense controllers found: " << devices.size() << "\n";
-    if (!devices.empty()) {
-      DualSense::Controller controller(context.native(), devices.front());
-      controller.setLightbar(0, 64, 255);
-      controller.haptics().rumble(32, 32);
-      controller.triggers().setResistance(true, 16, 128);
-      controller.resetFeedback();
-    }
+    auto pad = DualSense::Controller::openFirstUsb(context);
+    using Triggers = DualSense::Controller::Triggers;
+    DualSense::Feedback frame;
+    frame.lightbar(0, 64, 255).rumble(32, 64)
+        .leftTrigger(Triggers::sectionResistance(32, 190, 72))
+        .rightTrigger(Triggers::weapon(64, 170, 128));
+    pad.setFeedback(frame);
+    // 在效果结束时清空整帧，包括灯条和玩家灯。
+    pad.setFeedback({});
   } catch (const DualSense::Error& error) {
     std::cerr << error.what() << "\n";
     return 1;
@@ -496,6 +569,18 @@ int main() {
 ```
 
 仓库内对应示例是 `samples/cpp_sample.cpp`。
+
+### 异步震动
+
+开发版接入 USB 后，在游戏事件中调用以下任一接口即可，控制器对象要活到播放结束。
+
+- 手枪预设用 `pad.playEffect(DS5_EFFECT_PISTOL, 180)`，普通脉冲用 `pad.rumbleAsync(80, 120, 100)`，第三个参数是毫秒。
+- 自定义效果用 `pad.playEffect({{0, 80, 120}, {40, 30, 50}, {100, 0, 0}})`。每一帧依次填写毫秒、左右强度。可传 2 到 64 帧，时间从零严格递增，强度范围为 0–255，最后一帧两侧均为零。SDK 复制数据并线性插值，调度延迟时跳过过期采样。
+- 新效果替换旧效果。先设置组合反馈，再播放震动。单独改灯光和扳机可保留当前效果。手动设置震动、提交新整帧或复位会取代旧效果。波形触觉和兼容震动互斥。
+- 启动成功表示请求已接受。循环内调用 `pad.effectPlaying()` 获取状态和异步错误。调用 `pad.stopEffect()` 停止普通震动并保留灯光和扳机，可能需要等待当前写入结束。关闭设备会等待播放线程退出。
+- Web 端可用 `void sdk.playEffect('reload', 160).catch(console.error)`。自然结束返回 `true`，被替换、取消或断连返回 `false`。失焦或隐藏时请求停止。完整预设名和 C 接口见[对照表](#asynchronous-rumble)。
+
+真机体验可运行 `.\build-vs2026\Release\usb_events.exe --effects`。R2 播放手枪，L1 播放换弹，○ 停止普通震动。按住 R1 可同时体验灯光和扳机。× 切到一秒波形触觉，期间忽略上述普通震动按键。按 Options 退出。
 
 ### 功能矩阵
 

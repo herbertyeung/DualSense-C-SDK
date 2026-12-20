@@ -178,7 +178,9 @@ function instruments(){
   $('connection').classList.toggle('online',!!pad.on);
   const basic=pad.source==='gamepad';
   text('device',basic?tr('手柄 · 基础','Gamepad'):pad.on?'USB · '+pad.battery+'%':native?tr('等待 USB','Waiting for USB'):tr('按手柄任意键','Press a pad button'));
-  text('mode',basic?tr('已连接标准手柄。支持按键、摇杆和扳机输入。','Standard controller connected. Buttons, sticks and trigger input are active.'):pad.on?tr('DualSense 已连接。按 Options 可继续。','DualSense connected. Press Options to resume.'):tr('按手柄任意键，或用键鼠试玩。完整 USB 反馈请运行 dualsense_camp.exe。','Press a controller button or play with a keyboard and mouse. Run dualsense_camp.exe for full USB feedback.'));
+  if(native)text('mode',pad.on
+    ?tr('DualSense 已连接。按 Options 可继续。','DualSense connected. Press Options to resume.')
+    :tr('请用 USB 数据线连接 DualSense，或用键鼠试玩。','Connect a DualSense by USB or play with a keyboard and mouse.'));
   text('motion',pad.on && !basic?tr('倾角 ','Roll ')+Math.round(pad.tilt)+tr('°  俯仰 ','°  Pitch ')+Math.round(pad.pitch)+'°':tr('可用鼠标拖动画面','Mouse controls available'));
   text('contact',pad.on?tr('触点 ','Touches ')+pad.n+'  L2 / R2  '+Math.round(100*pad.l)+' / '+Math.round(100*pad.r):'');
   text('jack',native && pad.on?(pad.jack?tr('有线耳机','Headphones'):tr('内置扬声器','Built-in speaker')):'');

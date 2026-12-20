@@ -38,6 +38,8 @@ target_link_libraries(my_app PRIVATE DualSense::dualsense_static)
 
 When using the shared library target, make sure `dualsense.dll` is next to the executable or on `PATH`.
 
+The package uses `SameMinorVersion`. Use `find_package(DualSense 0.5 CONFIG REQUIRED)` for the 0.5 series and update the minor version when migrating. During development, install headers and libraries from the same build into an isolated prefix. The published 0.5.0 DLL does not export the combined feedback API.
+
 ## C# P/Invoke Sample
 
 The installed C# sample uses unsafe fixed buffers so its struct layout can match the native C ABI. Build it with:
