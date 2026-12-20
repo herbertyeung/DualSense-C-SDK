@@ -383,11 +383,7 @@ static ds5_result ds5_write_current_output(ds5_device* device, ds5_output_update
     ds5_set_last_error_message("Output reports are implemented for USB DualSense transport only");
     return DS5_E_UNSUPPORTED_TRANSPORT;
   }
-  if (device->haptics.running) {
-    if (update == ds5_output_update::all) update = ds5_output_update::all_except_rumble;
-    if (update == ds5_output_update::rumble) update = ds5_output_update::non_trigger;
-  }
-  const auto report = ds5_internal_build_usb_output_report(&device->output, update, curve);
+  const auto report = ds5_internal_build_usb_output_report(&device->output, update, curve, device->haptics.running);
   return write_report(device->handle, report.bytes, report.size);
 }
 

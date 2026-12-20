@@ -122,7 +122,7 @@ ds5_internal_output_report ds5_internal_build_speaker_report() {
 }
 
 ds5_internal_output_report ds5_internal_build_usb_output_report(
-    const ds5_output_state* state, ds5_output_update update, const uint8_t* curve) {
+    const ds5_output_state* state, ds5_output_update update, const uint8_t* curve, bool waveform_active) {
   ds5_internal_output_report report{};
   report.size = kUsbOutputReportSize;
 
@@ -130,8 +130,8 @@ ds5_internal_output_report ds5_internal_build_usb_output_report(
   if (!state) return report;
   // A stop is a motor update even when both amplitudes are zero. Unrelated
   // light/trigger updates must not switch an idle device out of audio mode.
-  if (update == ds5_output_update::all || update == ds5_output_update::rumble ||
-      (update != ds5_output_update::all_except_rumble && (state->left_rumble || state->right_rumble))) {
+  const bool explicit_rumble = update == ds5_output_update::all || update == ds5_output_update::rumble;
+  if (!waveform_active && (explicit_rumble || state->left_rumble || state->right_rumble)) {
     report.bytes[kValidFlag0Offset] = kValidFlag0CompatibleVibration | kValidFlag0HapticsSelect;
     report.bytes[kRightRumbleOffset] = state->right_rumble;
     report.bytes[kLeftRumbleOffset] = state->left_rumble;
@@ -147,7 +147,7 @@ ds5_internal_output_report ds5_internal_build_usb_output_report(
 
   report.bytes[kValidFlag1Offset] = kValidFlag1MicLed | kValidFlag1Lightbar | kValidFlag1PlayerLeds;
   report.bytes[kMicLedOffset] = static_cast<uint8_t>(state->mic_led);
-  if (update == ds5_output_update::all || update == ds5_output_update::all_except_rumble) {
+  if (update == ds5_output_update::all) {
     report.bytes[kValidFlag0Offset] |= kValidFlag0RightTriggerMotor | kValidFlag0LeftTriggerMotor;
     write_trigger(&report.bytes[kRightTriggerOffset], state->right_trigger);
     write_trigger(&report.bytes[kLeftTriggerOffset], state->left_trigger);

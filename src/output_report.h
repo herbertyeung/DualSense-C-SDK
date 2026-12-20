@@ -18,11 +18,12 @@ typedef struct ds5_internal_output_report {
   uint32_t size;
 } ds5_internal_output_report;
 
-enum class ds5_output_update { all, non_trigger, left_trigger, right_trigger, rumble, all_except_rumble };
+enum class ds5_output_update { all, non_trigger, left_trigger, right_trigger, rumble };
 
 ds5_internal_output_report ds5_internal_build_speaker_report();
 ds5_internal_output_report ds5_internal_build_headphones_report();
 ds5_internal_output_report ds5_internal_build_usb_output_report(
-    const ds5_output_state* state, ds5_output_update update = ds5_output_update::all, const uint8_t* curve = nullptr);
+    const ds5_output_state* state, ds5_output_update update = ds5_output_update::all,
+    const uint8_t* curve = nullptr, bool waveform_active = false);
 
 #endif

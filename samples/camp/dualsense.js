@@ -91,17 +91,11 @@ class DualSenseWeb {
   async setFeedback(settings={}){
     if(!this.usb)throw Error('USB connection required');
     const connection=this.device;
+    if(connection.recovering)throw Error('USB feedback reset in progress');
     const frame=feedbackBytes(settings);
-    const replacingEffect=!!connection.effect;
     connection.effect?.finish(false);
     connection.frame=frame;
-    try {await this.#write(connection);}
-    catch(error){
-      // The timer no longer owns the motors. Try a neutral report on close
-      // if the manual replacement never reached the controller.
-      if(replacingEffect && this.device===connection)await this.disconnect();
-      throw error;
-    }
+    return this.#write(connection);
   }
 
   #write(connection){
@@ -126,6 +120,7 @@ class DualSenseWeb {
   // Resolve true on completion, false on replacement, stop or disconnect.
   async playEffect(effect,strength=255){
     if(!this.usb)throw Error('USB connection required');
+    if(this.device.recovering)throw Error('USB feedback reset in progress');
     if(globalThis.document?.hidden)throw Error('Cannot play rumble in a hidden tab');
     byte(strength);
     const keys=typeof effect==='string'?DualSenseWeb.#presets[effect]:effect;
@@ -206,24 +201,19 @@ class DualSenseWeb {
   async stopEffect(){
     if(!this.usb)return;
     const connection=this.device;
+    if(connection.recovering)return connection.writing;
     connection.effect?.finish(false);
     connection.frame.set([0,0],4);
-    try {await this.#write(connection);}
-    catch(error){
-      if(this.device===connection)await this.disconnect();
-      throw error;
-    }
+    return this.#write(connection);
   }
 
   async flush(connection){
     try {
       while(connection.pending && this.device===connection){
         const [id,...data]=connection.pending;
-        const sent=connection.frame;
         connection.pending=null;
         connection.written=true;
         await connection.device.sendReport(id,new Uint8Array(data));
-        connection.confirmed=sent;
         // A HID promise can settle before a delayed timer. Refresh the
         // queued motors against the clock before draining the pending slot.
         if(connection.pending && connection.effect){
@@ -232,9 +222,25 @@ class DualSenseWeb {
         }
       }
     } catch(error) {
+      // All callers share the flush promise. Recover once at the writer,
+      // even when a later frame failed after an earlier one was accepted.
       connection.pending=connection.last=null;
-      connection.frame=connection.confirmed?.slice() ?? feedbackBytes({});
-      connection.frame.set([0,0],4);
+      connection.frame=feedbackBytes({});
+      if(this.device===connection){
+        connection.recovering=true;
+        connection.effect?.finish(false,error);
+        try {
+          const reset=encodeUSB(connection.codec,connection.frame);
+          await connection.device.sendReport(reset[0],reset.slice(1));
+        } catch {
+          if(this.device===connection){
+            // The reset itself failed. Don't wait on this flush from disconnect.
+            connection.written=false;
+            connection.writing=null;
+            await this.disconnect();
+          }
+        } finally {connection.recovering=false;}
+      }
       throw error;
     } finally {connection.writing=null;}
   }

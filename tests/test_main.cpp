@@ -589,6 +589,12 @@ static void test_output_report_builder_light_rumble_trigger() {
   assert(report.bytes[45] == 10);
   assert(report.bytes[46] == 20);
   assert(report.bytes[47] == 30);
+  // Even a stale cached motor value cannot select classic mode during waveform playback.
+  for (auto update : {ds5_output_update::all, ds5_output_update::non_trigger, ds5_output_update::rumble,
+                      ds5_output_update::left_trigger, ds5_output_update::right_trigger}) {
+    report = ds5_internal_build_usb_output_report(&output, update, nullptr, true);
+    assert((report.bytes[1] & 3) == 0 && report.bytes[3] == 0 && report.bytes[4] == 0);
+  }
 }
 
 static void test_output_report_builder_encodes_all_public_trigger_modes() {

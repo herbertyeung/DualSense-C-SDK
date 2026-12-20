@@ -142,12 +142,16 @@ test('HID completion before a delayed timer resamples the pending effect',async 
   await sdk.disconnect();
 });
 
-test('a rejected manual frame cannot leak into a subsequent pulse',async t=>{
+test('a failed manual update stops prior rumble without leaking rejected settings',async t=>{
   const {sdk,device,advance,writes}=await setup(t);
+  await sdk.setFeedback({rumble:[30,75]});
   const send=device.sendReport;
-  device.sendReport=async()=>{throw Error('failed frame');};
+  device.sendReport=async()=>{
+    device.sendReport=send;
+    throw Error('failed frame');
+  };
   await assert.rejects(sdk.setFeedback({light:[255,0,0],right:{mode:'resistance',force:1}}),/failed frame/);
-  device.sendReport=send;
+  assert.deepEqual(writes.at(-1).slice(3,5),[0,0]);
   const pulse=sdk.rumbleAsync(10,20,50);
   await advance(50);
   assert(await pulse);
@@ -176,7 +180,27 @@ test('failed manual replacement of a live pulse attempts a neutral reset',async 
   };
   await assert.rejects(sdk.setFeedback({light:[1,2,3]}),/replacement failed/);
   assert.equal(await pulse,false);
-  assert(!sdk.usb && !device.opened);
+  assert(sdk.usb && device.opened);
   assert.deepEqual(motors(),[0,0]);
   assert.equal(timers.size,0);
+  await sdk.disconnect();
+});
+
+test('a later queued failure cannot disconnect a recovered replacement',async t=>{
+  const {sdk,device,writes}=await setup(t);
+  const pulse=sdk.playEffect('reload');
+  await new Promise(resolve=>setImmediate(resolve));
+  const send=device.sendReport;
+  device.sendReport=async(id,data)=>{
+    if(data[44]===33)throw Error('later frame failed');
+    await send(id,data);
+  };
+  const replacement=sdk.setFeedback({light:[22,0,0]});
+  const later=sdk.setFeedback({light:[33,0,0]});
+  await Promise.all([replacement,later].map(p=>assert.rejects(p,/later frame failed/)));
+  assert.equal(await pulse,false);
+  assert.equal(writes[1][45],22);
+  assert.equal(writes.at(-1)[45],0);
+  assert(sdk.usb);
+  await sdk.disconnect();
 });

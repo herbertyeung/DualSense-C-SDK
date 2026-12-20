@@ -255,6 +255,7 @@ Preset names are `pistol`, `rifle`, `core`, `switch`, `reload`, `empty`, `explos
 - A new effect replaces the current one. Manual rumble, a full feedback frame or reset also supersedes it. Configure lights and triggers first. Native individual light and trigger setters can be used during playback. Stop classic rumble before starting a waveform stream and vice versa.
 - Native starts return on acceptance. Each participating device lazily starts one worker that sleeps when idle. A duration-only pulse starts when the worker can dispatch it. Presets and custom sequences follow elapsed time since submission. Stop can wait for a pending write. Close joins the worker and attempts to silence an active effect before releasing the device. Stop using the handle before closing it.
 - Web playback returns a promise. It resolves to `true` on completion or `false` on cancellation, replacement or disconnect. Handle rejections, for example `void sdk.playEffect('reload').catch(console.error)`. Blur and page hiding request a stop. Unplugging or destroying a tab can prevent delivery of the last report.
+- Web writes share one queue. A failed write rejects the batch and requests a neutral frame, clearing lights and triggers too. If the reset also fails the SDK closes the connection. Check `sdk.usb` before retrying.
 
 ### Feature Matrix
 
@@ -585,6 +586,7 @@ int main() {
 - 新效果替换旧效果。先设置组合反馈，再播放震动。单独改灯光和扳机可保留当前效果。手动设置震动、提交新整帧或复位会取代旧效果。波形触觉和兼容震动互斥。
 - 启动成功表示请求已接受。原生定时脉冲从工作线程可写入时开始计时，预设和自定义序列从提交时开始计时。循环内调用 `pad.effectPlaying()` 获取状态和异步错误。调用 `pad.stopEffect()` 停止普通震动并保留灯光和扳机，可能需要等待当前写入结束。关闭设备会等待播放线程退出。
 - Web 端可用 `void sdk.playEffect('reload', 160).catch(console.error)`。自然结束返回 `true`，被替换、取消或断连返回 `false`。失焦或隐藏时请求停止。完整预设名和 C 接口见[对照表](#asynchronous-rumble)。
+- Web 写入共用一个队列。写入失败时，同批请求会收到错误，SDK 会尝试清空震动、灯光和扳机。复位也失败时自动断开，重试前请检查 `sdk.usb`。
 
 真机体验可运行 `.\build-vs2026\Release\usb_events.exe --effects`。R2 播放手枪，L1 播放换弹，○ 停止普通震动。按住 R1 可同时体验灯光和扳机。× 切到一秒波形触觉，期间忽略上述普通震动按键。按 Options 退出。
 

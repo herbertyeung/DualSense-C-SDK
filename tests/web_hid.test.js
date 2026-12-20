@@ -63,6 +63,9 @@ async function test(){
   await sdk.connect(url);
   device.fail=true;
   await assert.rejects(sdk.setFeedback({players:4}),/write failed/);
+  assert(!device.opened && !sdk.usb);
+  device.fail=false;
+  await sdk.connect(url);
   const closed=new Promise(resolve=>device.addEventListener('closed',resolve,{once:true}));
   hid.dispatchEvent(Object.assign(new Event('disconnect'),{device}));
   await closed;
