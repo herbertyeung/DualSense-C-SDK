@@ -6,10 +6,24 @@ Windows USB-first C SDK for Sony PlayStation 5 DualSense controllers.
 
 ## Web demos · 在线试玩
 
+<p align="center">
+  <a href="https://herbertyeung.github.io/DualSense-C-SDK/beat-rush/"><strong>Play Beat Rush · 节拍全垒打</strong><br>
+    <img src="docs/images/beat-rush.png" width="640" alt="Beat Rush, a 30-second DualSense rhythm game · 30 秒双扳机节拍挑战">
+  </a>
+</p>
+
 | [Play Firefly Camp · 萤火营地](https://herbertyeung.github.io/DualSense-C-SDK/) | [Play Range 07 · 射击训练场](https://herbertyeung.github.io/DualSense-C-SDK/shooting/) |
 | :---: | :---: |
 | [![Firefly Camp · 萤火营地](docs/images/firefly-camp.png)](https://herbertyeung.github.io/DualSense-C-SDK/) | [![Range 07 · 射击训练场](docs/images/range-07.png)](https://herbertyeung.github.io/DualSense-C-SDK/shooting/) |
 | Keep the fire burning to launch three lanterns. · 控制火候，放飞三盏天灯。 | Hold R2 to charge, then release to shatter a target. · 按住 R2 蓄力，松开击碎靶子。 |
+
+### [Beat Rush · 节拍全垒打](https://herbertyeung.github.io/DualSense-C-SDK/beat-rush/)
+
+Swing at the gold line. Use **R2** for blue and **L2** for red, then repeat the final four beats in the dark. Tap or press **Space** for one-button play. For lightbar pulses, grip rumble and adaptive triggers, connect a DualSense by USB in desktop Chrome or Edge and select **Connect DualSense**. Compare effects in **Feedback**.
+
+怪物到达金线时挥棒，蓝怪扣 **R2**，红怪扣 **L2**，最后四拍熄灯盲打。手机点按屏幕，电脑按空格。体验手柄灯光、震动和自适应扳机时，请用 USB 数据线连接 DualSense，在电脑版 Chrome 或 Edge 点击 **连接 PS5 手柄**。可在 **手柄反馈** 中分别开关扳机和震动。
+
+### Firefly Camp & Range 07 · 营地与训练场
 
 Play with a keyboard and mouse or press a button on one standard gamepad. Press **M** to switch scenes, **H** for controls, or **EN / 中文** to change language.
 
