@@ -8,7 +8,14 @@ class Soundtrack {
     limiter.threshold.value = -13;
     limiter.ratio.value = 5;
     limiter.attack.value = 0.002;
-    this.master.connect(limiter).connect(this.audio.destination);
+    // Catch coincident hit and drum transients during compressor attack.
+    const ceiling = this.audio.createWaveShaper();
+    ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+      const x = i / 1024 - 1;
+      const peak = Math.max(0, Math.abs(x) - 0.43);
+      return Math.sign(x) * (Math.min(0.43, Math.abs(x)) + 0.23 * Math.tanh(peak / 0.23));
+    });
+    this.master.connect(limiter).connect(ceiling).connect(this.audio.destination);
     this.noise = this.audio.createBuffer(1, this.audio.sampleRate * 0.4, this.audio.sampleRate);
     const channel = this.noise.getChannelData(0);
     for (let i = 0; i < channel.length; i++) channel[i] = Math.random() * 2 - 1;
@@ -79,31 +86,67 @@ class Soundtrack {
     }
   }
 
+  // A fast pitch drop gives the kick its attack. The slower tail carries the beat.
+  kick(at, level) {
+    const osc = this.audio.createOscillator();
+    osc.frequency.setValueAtTime(235, at);
+    osc.frequency.exponentialRampToValueAtTime(76, at + 0.032);
+    osc.frequency.exponentialRampToValueAtTime(47, at + 0.19);
+    const gain = this.audio.createGain();
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(level, at + 0.003);
+    gain.gain.exponentialRampToValueAtTime(level * 0.55, at + 0.105);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.37);
+    osc.connect(gain).connect(this.bus);
+    osc.start(at);
+    osc.stop(at + 0.38);
+    this.tone(at, 380, 0.15, level * 0.35, 'triangle', 108);
+    this.hiss(at, 0.032, level * 0.14, 3400);
+  }
+
+  bass(at, hz, level) {
+    // Keep the bend audible on speakers that roll off the fundamental.
+    for (const [partial, weight] of [[1, 1], [2, 0.58], [3, 0.46], [5, 0.22]]) {
+      const osc = this.audio.createOscillator();
+      const pitch = hz * partial;
+      osc.frequency.setValueAtTime(pitch * 1.72, at);
+      osc.frequency.exponentialRampToValueAtTime(pitch * 0.96, at + 0.052);
+      osc.frequency.exponentialRampToValueAtTime(pitch, at + 0.102);
+      this.envelope(osc, osc, at, 0.48, level * weight, 0.009);
+    }
+  }
+
   arrange(step, at) {
     const bar = Math.floor(step / 16);
     const i = step % 16;
-    const beat = i % 4 === 0;
     const root = [45, 41, 48, 43][(bar + (this.seed % 4)) % 4];
     const hz = (note) => 440 * 2 ** ((note - 69) / 12);
     const chords = [0, root === 45 ? 3 : 4, 7, 12, 19];
-    if (beat) {
-      this.tone(at, 157, 0.25, 0.76, 'sine', 42);
-      this.hiss(at, 0.027, 0.13, 2400);
-    }
-    if (i === 4 || i === 12) {
-      this.hiss(at, 0.18, 0.31, 1500);
-      this.tone(at, 215, 0.14, 0.24, 'triangle', 115);
-      this.hiss(at + 0.014, 0.13, 0.12, 2600);
-    }
-    if (i % 2 === 0 || (bar > 6 && i === 15)) {
-      this.hiss(at, beat ? 0.043 : 0.095, beat ? 0.08 : 0.13, 6400);
-    }
-    if (i % 2 === 0) {
-      this.tone(at, hz(root - (beat ? 12 : 0)), 0.24, beat ? 0.3 : 0.17, 'triangle');
-    }
-    if (i === 0 || i === 8) {
-      for (const pitch of chords.slice(0, 3))
-        this.tone(at, hz(root + pitch + 12), 1.05, 0.075, 'triangle', undefined, 0.065);
+    const fill = bar % 4 === 3;
+    const drop = fill && i >= 12;
+    if (drop) {
+      if (i === 12 || i === 15) this.hiss(at, 0.09, 0.18, 4200);
+    } else {
+      if (i % 4 === 0 || (bar % 2 && i === 7)) {
+        this.kick(at, i === 0 ? 0.92 : i === 7 ? 0.46 : 0.72);
+      }
+      if (i === 4 || i === 12) {
+        this.hiss(at, 0.19, 0.32, 1400);
+        this.hiss(at + 0.015, 0.14, 0.16, 2600);
+        this.tone(at, 228, 0.19, 0.29, 'triangle', 125);
+      }
+      if (i % 2 === 0 || (bar > 6 && i === 15)) {
+        this.hiss(at, i % 4 ? 0.105 : 0.043, 0.13, 6400);
+      }
+      if (i === 0 || i === 8) {
+        this.bass(at + 0.058, hz(root - 12), 0.46);
+        for (const pitch of chords.slice(0, 3))
+          this.tone(at, hz(root + pitch + 12), 1.05, 0.075, 'triangle', undefined, 0.065);
+      }
+      if ([3, 6, 10, 14].includes(i)) {
+        const interval = i === 6 ? 7 : i === 14 ? 12 : 0;
+        this.bass(at, hz(root - 12 + interval), i === 3 ? 0.27 : 0.35);
+      }
     }
     if (this.beats.has(step)) {
       const choice = (this.seed + bar * 3 + [0, 2, 1, 3, 2, 0, 4, 1][i / 2]) % 5;
