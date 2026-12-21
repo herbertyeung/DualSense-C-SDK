@@ -21,9 +21,9 @@ Play with a keyboard and mouse or press a button on one standard gamepad. Press 
 
 ### Browser SDK · 浏览器 SDK
 
-Download the [v0.5.0 preview](https://github.com/herbertyeung/DualSense-C-SDK/releases/tag/v0.5.0) and serve the Web SDK's `site` folder over HTTPS or localhost, or build from source below.
+Download the [v0.7.0 preview](https://github.com/herbertyeung/DualSense-C-SDK/releases/tag/v0.7.0) and serve the Web SDK's `site` folder over HTTPS or localhost, or build from source below.
 
-下载 [v0.5.0 预发布版](https://github.com/herbertyeung/DualSense-C-SDK/releases/tag/v0.5.0) 中的 Web SDK，通过 HTTPS 或 localhost 提供 `site` 目录即可试玩。集成到自己的网页只需复制 `dualsense.js` 和 `dualsense.wasm`。校准体感、手势、波形触觉和手柄音频请使用 [Windows 演示](#萤火营地与星环射击)。
+下载 [v0.7.0 预发布版](https://github.com/herbertyeung/DualSense-C-SDK/releases/tag/v0.7.0) 中的 Web SDK，通过 HTTPS 或 localhost 提供 `site` 目录即可试玩。集成到自己的网页只需复制 `dualsense.js` 和 `dualsense.wasm`。校准体感、手势、波形触觉和手柄音频请使用 [Windows 演示](#萤火营地与星环射击)。
 
 With Emscripten 4.0.20 activated, CMake, Ninja, Node.js 22 and Python available, run these commands from the repository root.
 
@@ -82,9 +82,9 @@ WebHID exposes raw gyro and accelerometer samples and up to two touch points. Us
 
 ## SDK
 
-See the [SDK roadmap](docs/SDK-ROADMAP.md), [combined USB feedback](docs/user-guide.md#combined-usb-feedback) and [asynchronous rumble examples](docs/user-guide.md#asynchronous-rumble). These new APIs require a build from this branch.
+See the [SDK roadmap](docs/SDK-ROADMAP.md), [combined USB feedback](docs/user-guide.md#combined-usb-feedback) and [asynchronous rumble examples](docs/user-guide.md#asynchronous-rumble). Use the matching headers and libraries from the [v0.7.0 release](https://github.com/herbertyeung/DualSense-C-SDK/releases/tag/v0.7.0).
 
-开发版支持非阻塞震动和自定义关键帧。运行 `usb_events.exe --effects`，按 R2 体验手枪，按 L1 体验换弹，按 ○ 停振。详见[异步震动示例](docs/user-guide.md#异步震动)。
+v0.7.0 支持非阻塞震动和自定义关键帧。运行 `usb_events.exe --effects`，按 R2 体验手枪，按 L1 体验换弹，按 ○ 停振。详见[异步震动示例](docs/user-guide.md#异步震动)。
 
 This project provides a reusable C ABI, a small C++ RAII wrapper, diagnostic tools, samples, and a DirectX demo for exercising DualSense input, lightbar, player LEDs, microphone LED, rumble, adaptive triggers, controller audio endpoints, touchpad, and IMU data on Windows.
 
@@ -115,7 +115,7 @@ The SDK is currently a developer-preview release. The core USB paths are usable,
 ### Build And Test
 
 ```powershell
-cmake -S . -B build-vs2026 -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build-vs2026 -G "Visual Studio 18 2026" -A x64
 cmake --build build-vs2026 --config Debug
 ctest --test-dir build-vs2026 -C Debug --output-on-failure
 ```
@@ -212,7 +212,7 @@ See `docs/productization-plan.md` for the detailed assessment. Short version: th
 ### 构建和测试
 
 ```powershell
-cmake -S . -B build-vs2026 -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build-vs2026 -G "Visual Studio 18 2026" -A x64
 cmake --build build-vs2026 --config Debug
 ctest --test-dir build-vs2026 -C Debug --output-on-failure
 ```

@@ -17,7 +17,7 @@ This component library provides a Windows C API and a small C++ RAII wrapper for
 Configure and build with Visual Studio:
 
 ```powershell
-cmake -S . -B build-vs2026 -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build-vs2026 -G "Visual Studio 18 2026" -A x64
 cmake --build build-vs2026 --config Debug
 ctest --test-dir build-vs2026 -C Debug --output-on-failure
 ```
@@ -162,7 +162,7 @@ The repository version of this example is `samples/c_api_sample.c`.
 
 ### Combined USB feedback
 
-Build this branch and use its matching headers and library. The published v0.5.0 binary predates this API. For a USB device already opened by the caller, the following C function sends one complete report.
+Use the v0.7.0 headers and matching library. The published v0.5.0 binary predates this API. For a USB device already opened by the caller, the following C function sends one complete report.
 
 ```c
 ds5_result start_feedback(ds5_device* device) {
@@ -214,7 +214,7 @@ The repository version of this example is `samples/cpp_sample.cpp`.
 
 ### Asynchronous rumble
 
-Use a controller opened over USB and keep it alive while playing. The development build adds classic two-motor effects. These calls are independent examples, one per gameplay event.
+Use a controller opened over USB and keep it alive while playing. Version 0.7.0 adds classic two-motor effects. These calls are independent examples, one per gameplay event.
 
 ```cpp
 void onShot(DualSense::Controller& pad) {
@@ -380,7 +380,7 @@ The ship demo also supports XInput and keyboard fallback. See `docs/ship-demo-te
 使用 Visual Studio 生成器：
 
 ```powershell
-cmake -S . -B build-vs2026 -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build-vs2026 -G "Visual Studio 18 2026" -A x64
 cmake --build build-vs2026 --config Debug
 ctest --test-dir build-vs2026 -C Debug --output-on-failure
 ```
@@ -540,7 +540,7 @@ int main(void) {
 
 ### 组合 USB 反馈
 
-请使用当前源码构建的头文件和配套库。已发布的 v0.5.0 二进制文件没有新增符号。上面的 [C 示例](#combined-usb-feedback) 接收已打开的 USB 设备。先调用 `ds5_feedback_init` 初始化，再填入灯光、震动和左右扳机参数，最后调用 `ds5_set_feedback` 并检查返回值。
+请使用 v0.7.0 的头文件和配套库。已发布的 v0.5.0 二进制文件没有新增符号。上面的 [C 示例](#combined-usb-feedback) 接收已打开的 USB 设备。先调用 `ds5_feedback_init` 初始化，再填入灯光、震动和左右扳机参数，最后调用 `ds5_set_feedback` 并检查返回值。
 
 RGB、左右震动、扳机位置和力度使用 0–255。玩家灯只使用低五位。一次提交会替换所有通道，包括自定义扳机曲线。只改一个通道时继续使用原有单项接口。提交失败不会覆盖原缓存。蓝牙不支持输出。启动普通震动前需要先停止波形触觉。
 
@@ -579,7 +579,7 @@ int main() {
 
 ### 异步震动
 
-开发版接入 USB 后，在游戏事件中调用以下任一接口即可，控制器对象要活到播放结束。
+v0.7.0 接入 USB 后，在游戏事件中调用以下任一接口即可，控制器对象要活到播放结束。
 
 - 手枪预设用 `pad.playEffect(DS5_EFFECT_PISTOL, 180)`，普通脉冲用 `pad.rumbleAsync(80, 120, 100)`，第三个参数是毫秒。
 - 自定义效果用 `pad.playEffect({{0, 80, 120}, {40, 30, 50}, {100, 0, 0}})`。每一帧依次填写毫秒、左右强度。可传 2 到 64 帧，时间从零严格递增，强度范围为 0–255，最后一帧两侧均为零。SDK 复制数据并线性插值，调度延迟时跳过过期采样。

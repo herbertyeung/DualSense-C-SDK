@@ -37,6 +37,7 @@ assert.equal(report[22],2);
 assert.deepEqual([...report.slice(44)],[4,11,22,33]);
 output.fill(0);
 wasm.ds5_encode();
+assert.equal(report[1],0x0f,'a neutral frame explicitly updates motors and both triggers');
 assert.equal(report[11],5);
 assert.equal(report[22],5);
 assert.equal(report[3]+report[4]+report[44]+report[45],0);

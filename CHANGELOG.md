@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.0
+
+- This preview combines the v0.6 and v0.7 milestones. Windows x64 and Web SDKs share the same ten rumble presets, generated from `config/rumble-presets.json`.
+- Existing C functions remain available. Use matching 0.7 headers and libraries for the seven new C functions. Versioned CMake consumers should request `find_package(DualSense 0.7 CONFIG REQUIRED)`.
 - Added asynchronous USB rumble pulses, ten presets and custom keyframes for C, C++ and Web. New effects replace earlier ones. Classic effects and waveform haptics are mutually exclusive. The existing timed pattern helper still blocks.
 - Added R2, L1 and Circle controls to `usb_events --effects` for trying and stopping presets.
 - Added `ds5_feedback_init` and `ds5_set_feedback` plus C++ `Feedback` and `Controller::setFeedback` to submit lights, classic rumble and both triggers in one USB report. Manual rumble, reset and complete frames supersede asynchronous effects. Individual light and trigger updates preserve them.
