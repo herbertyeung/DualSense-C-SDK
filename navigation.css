@@ -52,3 +52,8 @@ header nav :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 }
 @media(max-width:350px){header nav{flex-wrap:wrap}}
 @media(max-height:610px) and (min-width:620px){header{top:12px}}
+
+header a.beat{pointer-events:auto;text-decoration:none;font:bold 13px system-ui;color:#ffe091;border:1px solid #ffe09188;padding:8px 12px;border-radius:22px;background:#130f32b0;margin-right:10px;white-space:nowrap}
+header a.beat:hover{background:#49295b}
+@media(max-width:1370px){header a.beat{position:absolute;top:calc(100% + 8px);left:0;margin:0}}
+@media(max-width:780px){header a.beat{position:static;padding:7px 8px;font-size:12px;margin:0}header #github{padding:0 7px;font-size:11px}header nav{order:3}}

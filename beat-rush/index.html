@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <title>Beat Rush · 节拍全垒打</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="music.js"></script>
+    <script defer src="art.js"></script>
+    <script defer src="dualsense.js"></script>
+    <script defer src="game.js"></script>
+  </head>
+  <body>
+    <main id="game" data-state="ready">
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <a id="sdkBack" href="../">‹ SDK 营地</a>
+      <header>
+        <div id="date">
+          <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span
+          ><span id="day"></span>
+        </div>
+        <nav>
+          <button class="language">EN</button>
+          <button id="feedbackSettings" hidden aria-expanded="false">
+            <span data-en="Feedback">手柄反馈</span>
+          </button>
+
+          <button id="motion" aria-label="减弱动效" title="减弱动效" aria-pressed="false">
+            <span>✦</span>
+          </button>
+          <button id="sound" aria-label="静音" title="静音" aria-pressed="false"><span></span></button>
+          <button id="pause" aria-label="暂停" title="暂停"><span></span></button>
+        </nav>
+      </header>
+      <div id="feedbackBox" hidden>
+        <label
+          ><input id="triggers" type="checkbox" checked />
+          <span data-en="Adaptive triggers">自适应扳机</span></label
+        >
+        <label
+          ><input id="rumble" type="checkbox" checked />
+          <span data-en="Grip rumble">握把震动</span></label
+        >
+        <button id="stopPad"><span data-en="Stop feedback">停止手柄反馈</span></button>
+      </div>
+      <section id="intro">
+        <h1 aria-label="Beat Rush"><canvas id="logo" width="326" height="64"></canvas></h1>
+        <div class="tag"><b></b><span data-en="Home Run">节拍全垒打</span> <em>30 SEC</em><b></b></div>
+      </section>
+      <section id="stats">
+        <div id="progress"><div></div></div>
+        <div id="hud">
+          <div><span data-en="Score">得分</span><strong id="score">000000</strong></div>
+          <div><span data-en="Time left">剩余时间</span><strong id="timer">30.0</strong></div>
+        </div>
+        <div id="chain"><strong id="combo">0</strong> COMBO</div>
+      </section>
+      <div id="judge"><strong></strong><span></span></div>
+      <canvas id="lane" aria-hidden="true"></canvas>
+      <section id="action">
+        <div class="startRow"><button class="mainButton" id="play"><i></i><span data-en="Play">开始挑战</span></button>
+        <button id="pad" hidden><strong id="padLabel">连接 PS5 手柄</strong><small data-en="USB · Lights, rumble & triggers">USB · 灯光、震动和扳机反馈</small></button></div>
+        <div class="hint" id="hint">怪物到达金线时，<b>点击屏幕</b> 或按 <kbd>空格</kbd></div>
+        <div id="best"></div>
+        <div class="rotate" data-en="Turn sideways to see more of the field">横屏看得更远</div>
+        <div id="desktopTip" hidden data-en="Touch to play · For DualSense effects, use USB on desktop Chrome or Edge.">触屏即可玩 · 手柄反馈请用电脑 Chrome 或 Edge 通过 USB 连接</div>
+      </section>
+      <div id="playHint">点击屏幕 · 空格</div>
+      <section id="overlay" hidden>
+        <div id="panel">
+          <div id="result">
+            <div class="caption" id="record">挑战完成</div>
+            <div class="total"><span id="rank"></span><strong id="totalScore"></strong></div>
+            <div id="summary"></div>
+            <div id="grades"></div>
+            <div id="timing"></div>
+          </div>
+          <div id="pauseText"><span data-en="Paused">已暂停</span></div>
+          <button class="mainButton" id="again"></button>
+          <button class="language">EN</button
+          ><button id="home"><span data-en="Home">返回首页</span></button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
