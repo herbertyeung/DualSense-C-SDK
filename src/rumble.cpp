@@ -8,18 +8,6 @@ using Clock = std::chrono::steady_clock;
 using Ms = std::chrono::milliseconds;
 using Key = ds5_rumble_keyframe;
 
-// The first six envelopes use the Range timings before game-specific mixing.
-constexpr Key pistol[] = {{0,145,220},{25,100,150},{55,60,70},{100,0,0}};
-constexpr Key rifle[] = {{0,120,185},{20,80,110},{45,30,45},{70,0,0}};
-constexpr Key core[] = {{0,220,240},{45,190,120},{90,120,75},{190,0,0}};
-constexpr Key change[] = {{0,30,48},{38,0,0},{229,0,0},{230,55,80},{285,0,0}};
-constexpr Key reload[] = {{0,35,60},{50,0,0},{299,0,0},{300,65,90},{350,0,0},{599,0,0},{600,95,110},{660,0,0}};
-constexpr Key empty[] = {{0,15,75},{35,0,0}};
-constexpr Key explosion[] = {{0,230,190},{60,255,110},{160,145,50},{360,80,20},{600,0,0}};
-constexpr Key heartbeat[] = {{0,120,50},{85,0,0},{145,0,0},{165,85,30},{245,0,0}};
-constexpr Key engine[] = {{0,35,12},{100,68,25},{190,42,20},{280,92,38},{420,68,28},{550,0,0}};
-constexpr Key rain[] = {{0,8,42},{30,0,0},{95,0,0},{100,26,8},{128,0,0},{210,0,0},{220,12,54},{255,0,0}};
-
 // The worker sleeps on absolute deadlines. If HID is slow, sample the current
 // position after acquiring the output lock instead of replaying a backlog.
 void run(ds5_device* device) {
@@ -142,16 +130,48 @@ ds5_result ds5_play_effect(ds5_device* device, ds5_effect effect, uint8_t streng
     return start(device, keys, static_cast<uint32_t>(std::size(keys)), strength);
   };
   switch (effect) {
-    case DS5_EFFECT_PISTOL: return play(pistol);
-    case DS5_EFFECT_RIFLE: return play(rifle);
-    case DS5_EFFECT_CORE: return play(core);
-    case DS5_EFFECT_SWITCH: return play(change);
-    case DS5_EFFECT_RELOAD: return play(reload);
-    case DS5_EFFECT_EMPTY: return play(empty);
-    case DS5_EFFECT_EXPLOSION: return play(explosion);
-    case DS5_EFFECT_HEARTBEAT: return play(heartbeat);
-    case DS5_EFFECT_ENGINE: return play(engine);
-    case DS5_EFFECT_RAIN: return play(rain);
+    // Generated from config/rumble-presets.json
+    case DS5_EFFECT_PISTOL: {
+      static constexpr Key keys[] = {{0,145,220},{25,100,150},{55,60,70},{100,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_RIFLE: {
+      static constexpr Key keys[] = {{0,120,185},{20,80,110},{45,30,45},{70,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_CORE: {
+      static constexpr Key keys[] = {{0,220,240},{45,190,120},{90,120,75},{190,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_SWITCH: {
+      static constexpr Key keys[] = {{0,30,48},{38,0,0},{229,0,0},{230,55,80},{285,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_RELOAD: {
+      static constexpr Key keys[] = {{0,35,60},{50,0,0},{299,0,0},{300,65,90},{350,0,0},{599,0,0},{600,95,110},{660,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_EMPTY: {
+      static constexpr Key keys[] = {{0,15,75},{35,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_EXPLOSION: {
+      static constexpr Key keys[] = {{0,230,190},{60,255,110},{160,145,50},{360,80,20},{600,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_HEARTBEAT: {
+      static constexpr Key keys[] = {{0,120,50},{85,0,0},{145,0,0},{165,85,30},{245,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_ENGINE: {
+      static constexpr Key keys[] = {{0,35,12},{100,68,25},{190,42,20},{280,92,38},{420,68,28},{550,0,0}};
+      return play(keys);
+    }
+    case DS5_EFFECT_RAIN: {
+      static constexpr Key keys[] = {{0,8,42},{30,0,0},{95,0,0},{100,26,8},{128,0,0},{210,0,0},{220,12,54},{255,0,0}};
+      return play(keys);
+    }
+    // End generated presets
     default:
       ds5_set_last_error_message("Unknown rumble preset");
       return DS5_E_INVALID_ARGUMENT;

@@ -14,6 +14,7 @@ endforeach()
 if(DS5_BUILD_TESTS)
   find_program(DS5_NODE node NO_CMAKE_FIND_ROOT_PATH REQUIRED)
   enable_testing()
+  add_test(NAME rumble_presets COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate-rumble-presets.mjs" --check)
   add_test(NAME web_gamepad COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_gamepad.test.js")
   add_test(NAME web_codec COMMAND "${DS5_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_codec.test.js"
            "$<TARGET_FILE:dualsense_web>")

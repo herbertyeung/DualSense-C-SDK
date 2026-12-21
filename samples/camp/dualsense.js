@@ -2,6 +2,7 @@
 
 class DualSenseWeb {
   static #presets={
+    // Generated from config/rumble-presets.json
     pistol:[[0,145,220],[25,100,150],[55,60,70],[100,0,0]],
     rifle:[[0,120,185],[20,80,110],[45,30,45],[70,0,0]],
     core:[[0,220,240],[45,190,120],[90,120,75],[190,0,0]],
@@ -12,6 +13,7 @@ class DualSenseWeb {
     heartbeat:[[0,120,50],[85,0,0],[145,0,0],[165,85,30],[245,0,0]],
     engine:[[0,35,12],[100,68,25],[190,42,20],[280,92,38],[420,68,28],[550,0,0]],
     rain:[[0,8,42],[30,0,0],[95,0,0],[100,26,8],[128,0,0],[210,0,0],[220,12,54],[255,0,0]]
+    // End generated presets
   };
 
   constructor(browser=globalThis.navigator) {

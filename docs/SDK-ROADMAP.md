@@ -18,12 +18,14 @@ v0.6 的组合反馈接口保留同步语义。v0.7 的异步接口单独提供�
 - [x] Windows x64 Debug、Release 构建，每个配置 4 项 CTest 通过。管道测试核对了单次 48 字节输出、后续单项修改、复位、空帧及失败回滚。
 - [x] 用独立 CMake 工程编译 [用户指南](user-guide.md#combined-usb-feedback) 的 C 和 C++ 示例，分别链接静态库和 DLL。C 示例另验证空设备错误返回。C++ 示例只编译链接，不向真实设备发送反馈。
 - [x] 标准 Gamepad 输入及模拟 WebHID 测试通过。Edge 验证了浏览器接入示例、原生模式未连接提示和 Arcade 重开按钮。
-- [ ] 在 Emscripten 环境重新构建 Web SDK 并运行四项 Web 测试。本轮 Node 测试沿用已发布的 WASM，无法证明新源码的 WASM 构建结果。
+- [ ] 在 Emscripten 环境重新构建 Web SDK 并运行全部 Web 测试。本轮 Node 测试沿用已发布的 WASM，无法证明新源码的 WASM 构建结果。
 - [ ] 按发布清单完成实体 DualSense 验收，确认组合反馈的手感和设备复位。开发分支尚未发布。
 
 ## v0.7 非阻塞震动和效果库
 
 与 v0.6 共用开发分支。新增接口及参数见[异步震动](user-guide.md#异步震动)。本期针对 USB 兼容震动，每个设备同时播放一个效果。Windows 按需启动一个可唤醒的播放线程，Web 复用现有写入队列。效果在结束、替换、取消或关闭时失效，不会排队重放。波形触觉继续使用单独的音频接口。
+
+维护预设时只编辑 [rumble-presets.json](../config/rumble-presets.json)，再从仓库根目录执行 `node tools/generate-rumble-presets.mjs`，连同生成的 C++ 和 JS 一起提交。新增名称时同步扩展公开枚举 `ds5_effect`，保留原有数值。`node tools/generate-rumble-presets.mjs --check` 只检查，不改文件。Windows（有 Node 时）及 Web 的 CTest 都会执行这项检查。运行时无需加载 JSON。
 
 - [x] 实现定时脉冲、10 个一次性预设、自定义双通道关键帧、强度缩放、状态查询和停止。对照两端的关键帧，六组射击预设与 Range 的基础曲线一致。
 - [x] Windows 管道验证自动停振、100 次快速替换、灯光与扳机更新、整帧接管、旧定时器、写入错误及关闭。Debug 和 Release 每个配置通过四项 CTest，Release 核心测试连续运行 15 次通过。
