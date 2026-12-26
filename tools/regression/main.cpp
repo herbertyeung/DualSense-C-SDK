@@ -52,7 +52,8 @@ int run(int argc, fs::path::value_type** argv) {
     const auto selection = argc >= 5 ? fs::path(argv[4]).u8string() : "auto";
     const int slot = selection == "auto" ? -1 : argument(selection, 0, 3);
     if (argc == 6) require_distinct(argv[2], argv[5]);
-    const auto destination = fs::absolute(argv[2]);
+    const fs::path output(argv[2]);
+    const auto destination = fs::is_symlink(output) ? fs::canonical(output) : fs::absolute(output);
     wchar_t temporary[MAX_PATH]{};
     if (!GetTempFileNameW(destination.parent_path().c_str(), L"ds5", 0, temporary))
       throw std::runtime_error("Cannot create temporary recording beside " + destination.u8string());
