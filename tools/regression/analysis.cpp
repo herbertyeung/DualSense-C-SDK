@@ -41,12 +41,17 @@ struct Session {
 };
 }  // namespace
 
-size_t analyze(const Log& events, std::ostream& out, int64_t window_us) {
-  if (std::none_of(events.begin(), events.end(), [](const Event& e) { return e.source == "xinput"; })) {
-    out << "xinput_unobserved: No XInput events in this log. Cross-layer checks are inconclusive.\n"
-           "Check slot selection and Steam Input visibility before interpreting missing_xinput "
-           "or reconnect_failed.\n";
+Analysis analyze(const Log& events, std::ostream& out, int64_t window_us) {
+  const auto xinput_count = std::count_if(events.begin(), events.end(),
+                                         [](const Event& e) { return e.source == "xinput"; });
+  const auto hid_count = events.size() - xinput_count;
+  const bool comparable = xinput_count && hid_count;
+  out << "hid_events=" << hid_count << " xinput_events=" << xinput_count << '\n';
+  if (!comparable) {
+    out << "cross_layer=inconclusive " << (hid_count ? "xinput_unobserved" : "hid_unobserved")
+        << " (only same-layer repeats checked)\n";
   }
+  bool had_xinput_before_disconnect = false;
   Session session;
   size_t findings = 0;
   auto report = [&](const char* kind, const std::string& source, const std::string& key, int64_t us) {
@@ -54,7 +59,7 @@ size_t analyze(const Log& events, std::ostream& out, int64_t window_us) {
     out << kind << ' ' << source << ' ' << key << " us=" << us << '\n';
   };
   auto finish = [&] {
-    if (session.reconnected && session.first_hid &&
+    if (had_xinput_before_disconnect && session.reconnected && session.first_hid &&
         (session.last_xinput < 0 || session.last_xinput < session.first_hid->us - window_us))
       report("reconnect_failed", "hid", session.first_hid->control, session.first_hid->us);
     for (const auto& entry : session.hid) {
@@ -69,6 +74,7 @@ size_t analyze(const Log& events, std::ostream& out, int64_t window_us) {
     if (key == "connected") {
       if (hid && !event.value) {
         finish();
+        had_xinput_before_disconnect = session.last_xinput >= 0;
         session = {};
         disconnected = true;
       } else if (hid && disconnected) {
@@ -99,7 +105,7 @@ size_t analyze(const Log& events, std::ostream& out, int64_t window_us) {
     state.held = true;
     state.paired = false;
     state.last_press = event.us;
-    if (!mapped(key)) continue;
+    if (!comparable || !mapped(key)) continue;
 
     // Match each press once, including when the virtual pad was sampled first.
     auto& opposite = other.pending;
@@ -118,7 +124,7 @@ size_t analyze(const Log& events, std::ostream& out, int64_t window_us) {
     }
   }
   finish();
-  return findings;
+  return {findings, comparable};
 }
 
 size_t diff(const Log& baseline, const Log& current, std::ostream& out, int64_t tolerance_us) {

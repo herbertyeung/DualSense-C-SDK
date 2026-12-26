@@ -45,7 +45,8 @@ int run(int argc, fs::path::value_type** argv) {
 #ifdef _WIN32
   if (command == "record" && argc >= 3 && argc <= 6) {
     const int seconds = argc >= 4 ? argument(fs::path(argv[3]).u8string(), 1, 86400) : 30;
-    const int slot = argc >= 5 ? argument(fs::path(argv[4]).u8string(), 0, 3) : 0;
+    const auto selection = argc >= 5 ? fs::path(argv[4]).u8string() : "auto";
+    const int slot = selection == "auto" ? -1 : argument(selection, 0, 3);
     if (argc == 6) require_distinct(argv[2], argv[5]);
     std::ofstream out{fs::path(argv[2])};
     if (!out) throw std::runtime_error(std::string("Cannot write ") + fs::path(argv[2]).u8string());
@@ -64,9 +65,10 @@ int run(int argc, fs::path::value_type** argv) {
   }
   if (command == "analyze" && (argc == 3 || argc == 4)) {
     const int window = argc == 4 ? argument(fs::path(argv[3]).u8string(), 0, 10000) : 30;
-    const auto count = analyze(load(argv[2]), std::cout, window * 1000);
-    std::cout << "findings=" << count << '\n';
-    return count ? 1 : 0;
+    const auto result = analyze(load(argv[2]), std::cout, window * 1000);
+    std::cout << "findings=" << result.findings << '\n';
+    if (!result.comparable) return 3;
+    return result.findings ? 1 : 0;
   }
   if (command == "diff" && (argc == 4 || argc == 5)) {
     const int tolerance = argc == 5 ? argument(fs::path(argv[4]).u8string(), 0, 10000) : 10;
@@ -75,7 +77,7 @@ int run(int argc, fs::path::value_type** argv) {
     return count ? 1 : 0;
   }
   std::cerr << "dualsense_regression commands:\n"
-               "  record LOG.jsonl [SECONDS [SLOT [BASELINE.json]]] (Windows USB)\n"
+               "  record LOG.jsonl [SECONDS [auto|SLOT [BASELINE.json]]] (Windows USB)\n"
                "  baseline LOG.jsonl BASELINE.json\n"
                "  analyze LOG [WINDOW_MS]\n"
                "  diff BASELINE LOG [TOLERANCE_MS]\n";
