@@ -42,13 +42,15 @@ void detectors() {
   std::ostringstream outside;
   check(analyze({{0, "hid", "a", 1}, {30001, "xinput", "a", 1}}, outside, 30000) == 1 &&
         outside.str().find("missing_xinput") != std::string::npos, "outside pairing window");
-  std::ostringstream analog;
   std::ostringstream held;
   check(analyze({{0, "hid", "a", 1}, {100, "xinput", "a", 1},
                  {200, "xinput", "a", 0}, {200000, "xinput", "a", 1}}, held, 30000) == 2 &&
         held.str().find("repeat xinput a us=200000") != std::string::npos, "virtual auto-repeat");
+  check(held.str().find("xinput_unobserved") == std::string::npos, "visible XInput");
+  std::ostringstream analog;
   check(analyze({{0, "hid", "connected", 0}, {1, "hid", "connected", 1},
                  {10, "hid", "rt", 200}}, analog, 30000) == 1, "trigger after reconnect");
+  check(analog.str().find("xinput_unobserved") != std::string::npos, "HID only");
 }
 
 void comparison() {

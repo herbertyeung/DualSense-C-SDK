@@ -4,6 +4,7 @@
 #include <xinput.h>
 #include <dualsense/dualsense.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <iostream>
@@ -119,9 +120,24 @@ void record(std::ostream& out, int seconds, int slot) {
   Stream hid{out, start, "hid"};
   Stream xinput{out, start, "xinput"};
   bool saw_hid = false, saw_xinput = false;
+  std::array<bool, XUSER_MAX_COUNT> alternatives{};
+  auto next_scan = start;
   while (Clock::now() - start < std::chrono::seconds(seconds)) {
     poll_xinput(xinput, slot);
     saw_xinput |= xinput.connected;
+    // Probe other slots only for diagnostics. Never mix two pads in the log.
+    if (!xinput.connected && Clock::now() >= next_scan) {
+      next_scan = Clock::now() + std::chrono::seconds(1);
+      for (int index = 0; index < XUSER_MAX_COUNT; ++index) {
+        if (index == slot || alternatives[index]) continue;
+        XINPUT_STATE state{};
+        if (XInputGetState(index, &state) == ERROR_SUCCESS) {
+          alternatives[index] = true;
+          std::cerr << "XInput slot " << index << " visible while selected slot " << slot
+                    << " is offline. Specify slot " << index << " to record it.\n";
+        }
+      }
+    }
     const auto result = ds5_usb_session_poll(session, 1, on_hid, &hid);
     if (result == DS5_E_OPEN_FAILED) {
       std::cerr << ds5_get_last_error() << '\n';
@@ -131,7 +147,11 @@ void record(std::ostream& out, int seconds, int slot) {
     saw_hid |= hid.sampled;
     if (!out) throw std::runtime_error("Log write failed");
   }
-  if (!saw_xinput) std::cerr << "No XInput device visible on slot " << slot << '\n';
+  if (!saw_xinput) {
+    std::cerr << "No XInput device visible on slot " << slot << '\n';
+    if (std::none_of(alternatives.begin(), alternatives.end(), [](bool seen) { return seen; }))
+      std::cerr << "No other XInput slots visible during probes. Check Steam Input visibility.\n";
+  }
   if (!saw_hid) throw std::runtime_error("No USB DualSense reports received");
 }
 }  // namespace regression

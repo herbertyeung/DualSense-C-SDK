@@ -1,5 +1,6 @@
 #include "regression.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <deque>
 #include <map>
@@ -41,6 +42,11 @@ struct Session {
 }  // namespace
 
 size_t analyze(const Log& events, std::ostream& out, int64_t window_us) {
+  if (std::none_of(events.begin(), events.end(), [](const Event& e) { return e.source == "xinput"; })) {
+    out << "xinput_unobserved: No XInput events in this log. Cross-layer checks are inconclusive.\n"
+           "Check slot selection and Steam Input visibility before interpreting missing_xinput "
+           "or reconnect_failed.\n";
+  }
   Session session;
   size_t findings = 0;
   auto report = [&](const char* kind, const std::string& source, const std::string& key, int64_t us) {
