@@ -58,9 +58,13 @@ void detectors() {
         repeat.str().find("repeat hid b") != std::string::npos, "single-layer repeat");
   std::ostringstream trigger;
   const auto loss = analyze({{0, "xinput", "rt", 180}, {100, "hid", "connected", 0},
-                             {200, "hid", "connected", 1}, {300, "hid", "rt", 180}}, trigger, 30000);
-  check(loss.findings == 1 && trigger.str().find("reconnect_failed") != std::string::npos,
-        "trigger after reconnect");
+                             {200, "hid", "connected", 1}, {300, "hid", "rt", 180},
+                             {400, "hid", "connected", 0}, {500, "hid", "connected", 1},
+                             {600, "hid", "lt", 190}}, trigger, 30000);
+  check(loss.findings == 2 &&
+        trigger.str().find("reconnect_failed hid rt us=300") != std::string::npos &&
+        trigger.str().find("reconnect_failed hid lt us=600") != std::string::npos,
+        "consecutive failed reconnects");
 }
 
 void comparison() {

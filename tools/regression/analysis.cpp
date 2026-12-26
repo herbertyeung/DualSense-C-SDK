@@ -74,7 +74,7 @@ Analysis analyze(const Log& events, std::ostream& out, int64_t window_us) {
     if (key == "connected") {
       if (hid && !event.value) {
         finish();
-        had_xinput_before_disconnect = session.last_xinput >= 0;
+        had_xinput_before_disconnect |= session.last_xinput >= 0;
         session = {};
         disconnected = true;
       } else if (hid && disconnected) {
