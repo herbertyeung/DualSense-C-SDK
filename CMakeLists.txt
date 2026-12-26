@@ -71,7 +71,20 @@ target_include_directories(dualsense_static
 )
 target_link_libraries(dualsense_static PRIVATE hid setupapi ole32 uuid)
 
+if(DS5_BUILD_TOOLS OR DS5_BUILD_TESTS)
+  add_library(regression_core STATIC tools/regression/log.cpp tools/regression/analysis.cpp)
+  target_include_directories(regression_core PUBLIC tools/regression)
+endif()
+
 if(DS5_BUILD_TOOLS)
+  add_executable(dualsense_regression tools/regression/main.cpp tools/regression/record.cpp)
+  if(MINGW)
+    target_link_options(dualsense_regression PRIVATE -municode)
+  endif()
+  # MinGW's unversioned import library can target the legacy XInput 1.3 runtime.
+  target_link_libraries(dualsense_regression PRIVATE regression_core dualsense_static
+                        $<IF:$<BOOL:${MINGW}>,xinput1_4,xinput>)
+
   add_executable(dualsense_diag tools/dualsense_diag.cpp tools/wav_pcm.cpp)
   target_link_libraries(dualsense_diag PRIVATE dualsense_static)
 
@@ -101,6 +114,9 @@ endif()
 
 if(DS5_BUILD_TESTS)
   enable_testing()
+  add_executable(regression_tests tests/regression_test.cpp)
+  target_link_libraries(regression_tests PRIVATE regression_core)
+  add_test(NAME regression_tests COMMAND regression_tests)
   add_executable(dualsense_tests
     tests/test_main.cpp
     tools/wav_pcm.cpp

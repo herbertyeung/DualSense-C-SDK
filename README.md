@@ -114,6 +114,7 @@ The SDK is currently a developer-preview release. The core USB paths are usable,
 - Library API: C ABI in `include/dualsense/dualsense.h`.
 - C++ convenience layer: `include/dualsense/dualsense.hpp`.
 - Diagnostics: `tools/dualsense_diag.cpp`.
+- [USB and XInput regression CLI](tools/regression/README.md) (Windows).
 - Interactive demos include [Firefly Camp and Orbit Arcade](samples/camp/) in the browser and the [DirectX ship](tools/dualsense_ship_demo.cpp).
 
 ### Features
@@ -211,6 +212,7 @@ See `docs/productization-plan.md` for the detailed assessment. Short version: th
 - C API：`include/dualsense/dualsense.h`。
 - C++ 封装：`include/dualsense/dualsense.hpp`。
 - 诊断工具：`tools/dualsense_diag.cpp`。
+- [USB 与 XInput 回归测试工具](tools/regression/README.md)（Windows）。
 - 交互演示包括网页版[萤火营地与星环射击](samples/camp/)和 [DirectX 飞船](tools/dualsense_ship_demo.cpp)。
 
 ### 已支持能力
