@@ -1,5 +1,9 @@
 #include "regression.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -48,12 +52,22 @@ int run(int argc, fs::path::value_type** argv) {
     const auto selection = argc >= 5 ? fs::path(argv[4]).u8string() : "auto";
     const int slot = selection == "auto" ? -1 : argument(selection, 0, 3);
     if (argc == 6) require_distinct(argv[2], argv[5]);
-    std::ofstream out{fs::path(argv[2])};
-    if (!out) throw std::runtime_error(std::string("Cannot write ") + fs::path(argv[2]).u8string());
-    if (argc == 6) require_distinct(argv[2], argv[5]);
-    record(out, seconds, slot);
-    out.close();
-    if (!out) throw std::runtime_error("Log write failed");
+    const auto destination = fs::absolute(argv[2]);
+    wchar_t temporary[MAX_PATH]{};
+    if (!GetTempFileNameW(destination.parent_path().c_str(), L"ds5", 0, temporary))
+      throw std::runtime_error("Cannot create temporary recording beside " + destination.u8string());
+    try {
+      std::ofstream out{fs::path(temporary)};
+      if (!out) throw std::runtime_error("Cannot write temporary recording");
+      record(out, seconds, slot);
+      out.close();
+      if (!out) throw std::runtime_error("Log write failed");
+      fs::rename(temporary, destination);
+    } catch (...) {
+      DeleteFileW(temporary);
+      throw;
+    }
+    if (argc == 6) require_distinct(destination, argv[5]);
     if (argc == 6) save(argv[5], load(argv[2]));
     return 0;
   }
