@@ -66,7 +66,7 @@ size_t analyze(const Log& events, std::ostream& out, int64_t window_us) {
         session = {};
         disconnected = true;
       } else if (hid && disconnected) {
-        session = {};
+        // Disconnect already cleared the old session. XInput may have arrived first.
         session.reconnected = true;
         disconnected = false;
       } else if (!hid && !event.value) {

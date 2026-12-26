@@ -33,9 +33,9 @@ void detectors() {
     check(out.str().find(expected) != std::string::npos, expected);
 
   std::ostringstream recovery;
-  const Log healthy{{0, "hid", "connected", 0}, {100, "hid", "connected", 1},
+  const Log healthy{{0, "hid", "connected", 0}, {50, "xinput", "a", 1}, {100, "hid", "connected", 1},
                     {200, "hid", "ps", 1}, {400, "hid", "lx", 127},
-                    {500, "xinput", "a", 1}, {1000, "hid", "a", 1}};
+                    {550, "hid", "a", 1}};
   check(analyze(healthy, recovery, 500) == 1 &&
         recovery.str().find("xinput_minus_hid_us=-500") != std::string::npos, "reverse sampling order");
 
