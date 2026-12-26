@@ -78,7 +78,7 @@ int run(int argc, fs::path::value_type** argv) {
       throw std::runtime_error("Cannot replace " + destination.u8string() + ": " + error.message() +
                                ". Completed recording saved at " + fs::path(temporary).u8string());
     if (argc == 6) require_distinct(destination, argv[5]);
-    if (argc == 6) save(argv[5], load(argv[2]));
+    if (argc == 6) save(argv[5], load(destination));
     return 0;
   }
 #endif
