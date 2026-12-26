@@ -62,11 +62,15 @@ int run(int argc, fs::path::value_type** argv) {
       record(out, seconds, slot);
       out.close();
       if (!out) throw std::runtime_error("Log write failed");
-      fs::rename(temporary, destination);
     } catch (...) {
       DeleteFileW(temporary);
       throw;
     }
+    std::error_code error;
+    fs::rename(temporary, destination, error);
+    if (error)
+      throw std::runtime_error("Cannot replace " + destination.u8string() + ": " + error.message() +
+                               ". Completed recording saved at " + fs::path(temporary).u8string());
     if (argc == 6) require_distinct(destination, argv[5]);
     if (argc == 6) save(argv[5], load(argv[2]));
     return 0;
