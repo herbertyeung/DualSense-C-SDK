@@ -27,28 +27,28 @@ int argument(std::string_view text, int min_value, int max_value) {
   return value;
 }
 
-Log load(const char* file) {
+Log load(const fs::path& file) {
   std::ifstream in(file);
-  if (!in) throw std::runtime_error(std::string("Cannot read ") + file);
+  if (!in) throw std::runtime_error(std::string("Cannot read ") + file.u8string());
   return read_log(in);
 }
 
-void save(const char* file, const Log& events) {
+void save(const fs::path& file, const Log& events) {
   std::ofstream out(file);
   out.exceptions(std::ios::failbit | std::ios::badbit);
   write_baseline(out, events);
   out.close();
 }
 
-int run(int argc, char** argv) {
-  const std::string_view command = argc > 1 ? argv[1] : "";
+int run(int argc, fs::path::value_type** argv) {
+  const auto command = argc > 1 ? fs::path(argv[1]).u8string() : "";
 #ifdef _WIN32
   if (command == "record" && argc >= 3 && argc <= 6) {
-    const int seconds = argc >= 4 ? argument(argv[3], 1, 86400) : 30;
-    const int slot = argc >= 5 ? argument(argv[4], 0, 3) : 0;
+    const int seconds = argc >= 4 ? argument(fs::path(argv[3]).u8string(), 1, 86400) : 30;
+    const int slot = argc >= 5 ? argument(fs::path(argv[4]).u8string(), 0, 3) : 0;
     if (argc == 6) require_distinct(argv[2], argv[5]);
-    std::ofstream out(argv[2]);
-    if (!out) throw std::runtime_error(std::string("Cannot write ") + argv[2]);
+    std::ofstream out{fs::path(argv[2])};
+    if (!out) throw std::runtime_error(std::string("Cannot write ") + fs::path(argv[2]).u8string());
     if (argc == 6) require_distinct(argv[2], argv[5]);
     record(out, seconds, slot);
     out.close();
@@ -63,13 +63,13 @@ int run(int argc, char** argv) {
     return 0;
   }
   if (command == "analyze" && (argc == 3 || argc == 4)) {
-    const int window = argc == 4 ? argument(argv[3], 0, 10000) : 30;
+    const int window = argc == 4 ? argument(fs::path(argv[3]).u8string(), 0, 10000) : 30;
     const auto count = analyze(load(argv[2]), std::cout, window * 1000);
     std::cout << "findings=" << count << '\n';
     return count ? 1 : 0;
   }
   if (command == "diff" && (argc == 4 || argc == 5)) {
-    const int tolerance = argc == 5 ? argument(argv[4], 0, 10000) : 10;
+    const int tolerance = argc == 5 ? argument(fs::path(argv[4]).u8string(), 0, 10000) : 10;
     const auto count = diff(load(argv[2]), load(argv[3]), std::cout, tolerance * 1000);
     std::cout << "changes=" << count << '\n';
     return count ? 1 : 0;
@@ -83,7 +83,11 @@ int run(int argc, char** argv) {
 }
 }  // namespace
 
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
   try {
     return run(argc, argv);
   } catch (const std::exception& error) {
