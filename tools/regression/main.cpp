@@ -55,8 +55,13 @@ int run(int argc, fs::path::value_type** argv) {
     const fs::path output(argv[2]);
     const auto destination = fs::is_symlink(output) ? fs::canonical(output) : fs::absolute(output);
     wchar_t temporary[MAX_PATH]{};
-    if (!GetTempFileNameW(destination.parent_path().c_str(), L"ds5", 0, temporary))
-      throw std::runtime_error("Cannot create temporary recording beside " + destination.u8string());
+    // GetTempFileNameW reserves 14 characters even for a short destination.
+    // Keep the staging file on the same volume for the final rename.
+    auto directory = destination.parent_path();
+    while (directory.native().size() > MAX_PATH - 14 && directory.has_relative_path())
+      directory = directory.parent_path();
+    if (!GetTempFileNameW(directory.c_str(), L"ds5", 0, temporary))
+      throw std::runtime_error("Cannot create temporary recording in " + directory.u8string());
     try {
       std::ofstream out{fs::path(temporary)};
       if (!out) throw std::runtime_error("Cannot write temporary recording");
