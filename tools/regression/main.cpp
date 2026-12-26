@@ -1,6 +1,7 @@
 #include "regression.h"
 
 #include <charconv>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -8,6 +9,13 @@
 
 namespace {
 using namespace regression;
+namespace fs = std::filesystem;
+
+void require_distinct(const fs::path& log, const fs::path& baseline) {
+  if (fs::absolute(log).lexically_normal() == fs::absolute(baseline).lexically_normal() ||
+      (fs::exists(log) && fs::exists(baseline) && fs::equivalent(log, baseline)))
+    throw std::runtime_error("Choose separate log and baseline paths");
+}
 
 int argument(std::string_view text, int min_value, int max_value) {
   int value{};
@@ -38,10 +46,10 @@ int run(int argc, char** argv) {
   if (command == "record" && argc >= 3 && argc <= 6) {
     const int seconds = argc >= 4 ? argument(argv[3], 1, 86400) : 30;
     const int slot = argc >= 5 ? argument(argv[4], 0, 3) : 0;
-    if (argc == 6 && std::string_view(argv[2]) == argv[5])
-      throw std::runtime_error("Choose separate log and baseline paths");
+    if (argc == 6) require_distinct(argv[2], argv[5]);
     std::ofstream out(argv[2]);
     if (!out) throw std::runtime_error(std::string("Cannot write ") + argv[2]);
+    if (argc == 6) require_distinct(argv[2], argv[5]);
     record(out, seconds, slot);
     out.close();
     if (!out) throw std::runtime_error("Log write failed");
@@ -50,6 +58,7 @@ int run(int argc, char** argv) {
   }
 #endif
   if (command == "baseline" && argc == 4) {
+    require_distinct(argv[2], argv[3]);
     save(argv[3], load(argv[2]));
     return 0;
   }
